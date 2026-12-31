@@ -3,14 +3,15 @@ package gateway
 import (
 	"container/list"
 	"context"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
+
 	"golang.org/x/sync/singleflight"
 )
 
@@ -33,12 +34,13 @@ const (
 // the generic (Anthropic/Gemini) support check reads, so a cached result is
 // never reused under a different composite-route or thinking configuration.
 type modelAvailabilityDiagnosisCacheKey struct {
-	platform   string
-	model      string
-	groupID    int64
-	noGroup    bool
-	grouped    bool
-	contextKey string
+	platform    string
+	model       string
+	groupID     int64
+	noGroup     bool
+	grouped     bool
+	contextKey  string
+	imageIntent bool
 }
 
 func (k modelAvailabilityDiagnosisCacheKey) singleflightKey() string {
@@ -49,6 +51,7 @@ func (k modelAvailabilityDiagnosisCacheKey) singleflightKey() string {
 		strconv.FormatInt(k.groupID, 10),
 		strconv.FormatBool(k.noGroup),
 		strconv.FormatBool(k.grouped),
+		strconv.FormatBool(k.imageIntent),
 	}, "|")
 }
 
@@ -63,11 +66,12 @@ type modelAvailabilityDiagnosisCacheEntry struct {
 // Concurrent misses for the same key share one database query instead of each
 // issuing its own. The zero value is ready to use.
 type modelAvailabilityDiagnosisCache struct {
-	mu      sync.Mutex
-	ttl     time.Duration
-	entries map[modelAvailabilityDiagnosisCacheKey]*list.Element
-	lru     list.List
-	sf      singleflight.Group
+	mu            sync.Mutex
+	ttl           time.Duration
+	entries       map[modelAvailabilityDiagnosisCacheKey]*list.Element
+	lru           list.List
+	cooldownBytes int
+	sf            singleflight.Group
 }
 
 // getOrLoad returns the cached diagnosis for key, loading it through load()
@@ -86,7 +90,7 @@ func (c *modelAvailabilityDiagnosisCache) getOrLoad(
 		return cloneModelAvailabilityDiagnosis(diagnosis)
 	}
 	if diagnosis, ok := c.get(key, time.Now()); ok {
-		return cloneModelAvailabilityDiagnosis(diagnosis)
+		return diagnosis
 	}
 	value, _, _ := c.sf.Do(key.singleflightKey(), func() (any, error) {
 		now := time.Now()
@@ -128,6 +132,7 @@ func (c *modelAvailabilityDiagnosisCache) get(key modelAvailabilityDiagnosisCach
 	// All list values are inserted by set with this private concrete type.
 	entry, _ := item.Value.(modelAvailabilityDiagnosisCacheEntry)
 	if !now.Before(entry.expiresAt) {
+		c.cooldownBytes -= entry.diagnosis.cooldownBytes
 		delete(c.entries, key)
 		c.lru.Remove(item)
 		return ModelAvailabilityDiagnosis{}, false
@@ -137,6 +142,12 @@ func (c *modelAvailabilityDiagnosisCache) get(key modelAvailabilityDiagnosisCach
 }
 
 func (c *modelAvailabilityDiagnosisCache) set(key modelAvailabilityDiagnosisCacheKey, diagnosis ModelAvailabilityDiagnosis, now time.Time) {
+	// Enforce a byte budget as well as the entry limit. A large pool
+	// must not multiply by the full number of cached model names.
+	const maxCooldownBytes = 8 << 20
+	if diagnosis.cooldownBytes > maxCooldownBytes {
+		return
+	}
 	ttl := c.ttl
 	if ttl <= 0 {
 		ttl = defaultModelAvailabilityDiagnosisCacheTTL
@@ -148,16 +159,19 @@ func (c *modelAvailabilityDiagnosisCache) set(key modelAvailabilityDiagnosisCach
 	}
 	entry := modelAvailabilityDiagnosisCacheEntry{key: key, diagnosis: cloneModelAvailabilityDiagnosis(diagnosis), expiresAt: now.Add(ttl)}
 	if item := c.entries[key]; item != nil {
-		item.Value = entry
-		c.lru.MoveToFront(item)
-		return
+		old, _ := item.Value.(modelAvailabilityDiagnosisCacheEntry)
+		c.cooldownBytes -= old.diagnosis.cooldownBytes
+		delete(c.entries, key)
+		c.lru.Remove(item)
 	}
-	if len(c.entries) >= modelAvailabilityDiagnosisCacheMaxEntries {
+	for len(c.entries) >= modelAvailabilityDiagnosisCacheMaxEntries || c.cooldownBytes+diagnosis.cooldownBytes > maxCooldownBytes {
 		oldest := c.lru.Back()
-		oldestEntry, _ := oldest.Value.(modelAvailabilityDiagnosisCacheEntry)
-		delete(c.entries, oldestEntry.key)
+		old, _ := oldest.Value.(modelAvailabilityDiagnosisCacheEntry)
+		c.cooldownBytes -= old.diagnosis.cooldownBytes
+		delete(c.entries, old.key)
 		c.lru.Remove(oldest)
 	}
+	c.cooldownBytes += diagnosis.cooldownBytes
 	c.entries[key] = c.lru.PushFront(entry)
 }
 

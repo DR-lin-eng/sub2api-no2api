@@ -46,12 +46,13 @@ const (
 
 // CodexModelsManifest carries the client representation plus caching metadata.
 type CodexModelsManifest struct {
-	Body           []byte
-	ETag           string
-	upstreamETag   string
-	rawBody        []byte
-	apiKeyUpstream bool
-	NotModified    bool
+	Body              []byte
+	ETag              string
+	upstreamETag      string
+	rawBody           []byte
+	apiKeyUpstream    bool
+	generatedFromList bool
+	NotModified       bool
 }
 
 type codexModelsManifestUpstreamError struct {
@@ -609,7 +610,7 @@ func (s *OpenAIGatewayService) fetchCodexModelsManifestUpstream(ctx context.Cont
 		}
 	}
 	etag := resp.Header.Get("ETag")
-	manifest := &CodexModelsManifest{Body: body, ETag: etag, rawBody: metadataBody, apiKeyUpstream: request.useAPIKeyUpstream}
+	manifest := &CodexModelsManifest{Body: body, ETag: etag, rawBody: metadataBody, apiKeyUpstream: request.useAPIKeyUpstream, generatedFromList: !bytes.Equal(metadataBody, upstreamBody)}
 	if request.useAPIKeyUpstream {
 		manifest.upstreamETag = etag
 		if !bytes.Equal(body, upstreamBody) {
@@ -806,8 +807,16 @@ func convertOpenAIModelListToCodexManifestWithFallback(body []byte, includeFallb
 			continue
 		}
 		model := modelcatalog.Normalize(entry, id)
+		// The internal normalized cache omits provider prompts. Keep them
+		// on this response only so the projected client catalog can use them.
+		for _, key := range []string{"base_instructions", "model_messages"} {
+			if raw, ok := entry[key]; ok {
+				model[key] = raw
+			}
+		}
 		if includeFallback {
 			model = modelcatalog.Fill(model, CodexKnownModelFallback(id))
+			completeCodexInstructions(model, id, true, len(entries))
 		}
 		delete(model, "id")
 		model["slug"], _ = json.Marshal(id)

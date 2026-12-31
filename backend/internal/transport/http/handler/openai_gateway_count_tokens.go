@@ -124,7 +124,7 @@ func (h *OpenAIGatewayHandler) ResponsesInputTokens(c *gin.Context) {
 				reqLog.Warn("openai_input_tokens.account_select_failed", zap.Error(openAICompatibleSelectionErrorForLog(selectErr, requestPlatform)))
 			}
 			errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
-			cls := classifyOpenAICompatibleNoAccountErrorFromGin(c, h.gatewayService, apiKey, routingModel, reqModel)
+			cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, apiKey, routingModel, reqModel, openAICompatibleRequestPlatform(c.Request.Context(), apiKey), selectErr)
 			cls = customizeCompositeNoAccountResponse(c, apiKey, selectErr, cls)
 			if !cls.ModelNotFound {
 				if selectErr != nil {
@@ -411,7 +411,7 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 				reqLog.Warn("openai_count_tokens.account_select_failed", zap.Error(openAICompatibleSelectionErrorForLog(selectErr, requestPlatform)))
 			}
 			errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
-			cls := classifyOpenAICompatibleNoAccountErrorFromGin(c, h.gatewayService, apiKey, currentRoutingModel, reqModel)
+			cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, apiKey, currentRoutingModel, reqModel, openAICompatibleRequestPlatform(c.Request.Context(), apiKey), selectErr)
 			cls = customizeCompositeNoAccountResponse(c, apiKey, selectErr, cls)
 			if !cls.ModelNotFound {
 				if selectErr != nil {

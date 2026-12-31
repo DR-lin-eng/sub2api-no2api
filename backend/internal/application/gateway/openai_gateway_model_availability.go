@@ -2,10 +2,10 @@ package gateway
 
 import (
 	"context"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"strings"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	appscheduler "github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
@@ -55,7 +55,8 @@ func (s *OpenAIGatewayService) DiagnoseModelAvailabilityForPlatform(
 		key.groupID = *queryGroupID
 	}
 	key.contextKey += ";routed=" + routedModel
-	return s.modelAvailabilityDiagCache.getOrLoad(key, func() (ModelAvailabilityDiagnosis, bool) {
+	key.imageIntent = domain.OpenAIImageGenerationIntentFromContext(ctx)
+	diag := s.modelAvailabilityDiagCache.getOrLoad(key, func() (ModelAvailabilityDiagnosis, bool) {
 		accounts, err := s.accountRepo.ListModelAvailabilityCandidates(
 			ctx,
 			queryGroupID,
@@ -68,35 +69,33 @@ func (s *OpenAIGatewayService) DiagnoseModelAvailabilityForPlatform(
 			return ModelAvailabilityDiagnosis{HasAccountsInPool: true, HasModelSupport: true}, false
 		}
 
-		diag := ModelAvailabilityDiagnosis{}
-		matchingModelAccounts := 0
-		rateLimitedMatchingAccounts := 0
+		diag := ModelAvailabilityDiagnosis{cooldowns: make([]availabilityCooldown, 0, min(len(accounts), 64))}
 		now := time.Now()
 		for i := range accounts {
+			a := &accounts[i]
 			diag.HasAccountsInPool = true
-			if domain.IsRetiredOpenAISubscriptionModel(&accounts[i], domain.ResolveOpenAIAccountUpstreamModelForRequest(&accounts[i], routedModel, false)) {
+			if domain.IsRetiredOpenAISubscriptionModel(a, domain.ResolveOpenAIAccountUpstreamModelForRequest(a, routedModel, false)) {
 				diag.HasRetiredSubscriptionModel = true
 			}
-			// Mirrors the per-candidate filter used during account selection,
-			// including the routed channel model used for empty-map OAuth accounts.
-			if routing.CompositeSchedulingModelClaimAllowed(ctx, &accounts[i], requestedModel) && accounts[i].IsModelSupportedForRequest(requestedModel, routedModel) {
-				diag.HasModelSupport = true
-				matchingModelAccounts++
-				if accounts[i].RateLimitResetAt != nil && now.Before(*accounts[i].RateLimitResetAt) {
-					rateLimitedMatchingAccounts++
-					if diag.RateLimitResetAt == nil || accounts[i].RateLimitResetAt.Before(*diag.RateLimitResetAt) {
-						resetAt := *accounts[i].RateLimitResetAt
-						diag.RateLimitResetAt = &resetAt
-					}
-				}
+			if !routing.CompositeSchedulingModelClaimAllowed(ctx, a, requestedModel) || !a.IsModelSupportedForRequest(requestedModel, routedModel) {
+				continue
 			}
+			until, rate := persistedCooldown(ctx, a, requestedModel, now)
+			diag.addCooldown(until, rate)
+			k, _ := openAIAccountModelTransientKey(a.ID, canonicalOpenAIAccountSchedulingModel(a, routedModel))
+			k.Model = strings.Clone(k.Model)
+			diag.cooldownBytes += len(k.Model)
+			diag.cooldowns = append(diag.cooldowns, availabilityCooldown{key: k, until: until})
 		}
-		if matchingModelAccounts > 0 && matchingModelAccounts == rateLimitedMatchingAccounts {
-			diag.AllModelSupportingAccountsRateLimited = true
-		}
-		diag.RecoveryRetryAt = modelAvailabilityRecoveryAt(ctx, accounts, requestedModel, func(a *domain.Account) bool {
-			return routing.CompositeSchedulingModelClaimAllowed(ctx, a, requestedModel) && a.IsModelSupportedForRequest(requestedModel, routedModel)
-		})
+		// Two strings/integers in the key and time.Time use 48 bytes on 64-bit builds.
+		diag.cooldownBytes += cap(diag.cooldowns) * 48
 		return diag, true
 	})
+	state := s.getOpenAIAccountModelTransientState()
+	if diag.RecoveryRetryAt == nil && diag.RateLimitResetAt == nil && !state.nonempty.Load() {
+		diag.cooldowns = nil
+		diag.cooldownBytes = 0
+		return diag
+	}
+	return diag.resolveCooldown(time.Now(), state)
 }

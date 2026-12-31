@@ -114,3 +114,15 @@ func TestReserveInflightAmountAppliesCap(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, cache.entries, "zero estimate does not reserve")
 }
+
+func TestGrokVoiceInflightEstimate(t *testing.T) {
+	d := newInflightEstimateTestDeps(config.InflightReservationConfig{})
+	for _, tc := range []struct {
+		model       string
+		units, want float64
+	}{{"tts", 0.001, 0.03}, {"stt", 0.5, 0.1}} {
+		got, ok := d.Estimate(t.Context(), inflightEstimateTestKey(2), InflightEstimateRequest{Model: tc.model, Kind: InflightEstimateGrokVoice, VoiceUnits: tc.units})
+		require.True(t, ok)
+		require.InDelta(t, tc.want, got, 1e-12)
+	}
+}

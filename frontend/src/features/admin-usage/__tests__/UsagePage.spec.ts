@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, ref } from 'vue'
 
+import { saveAs } from 'file-saver'
 import UsageView from '@/features/admin-usage/presentation/pages/UsagePage.vue'
 
 const { list, getStats, getSnapshotV2, getById, getModelStats, listErrorLogs, routeQuery } = vi.hoisted(() => {
@@ -21,6 +22,12 @@ const { list, getStats, getSnapshotV2, getById, getModelStats, listErrorLogs, ro
     routeQuery: {} as Record<string, string>,
   }
 })
+
+vi.mock('file-saver', () => ({ saveAs: vi.fn() }))
+vi.mock('xlsx', () => ({
+  utils: { aoa_to_sheet: vi.fn(), sheet_add_aoa: vi.fn(), book_new: vi.fn(), book_append_sheet: vi.fn() },
+  write: () => new Uint8Array()
+}))
 
 const messages: Record<string, string> = {
   'admin.dashboard.timeRange': 'Time Range',
@@ -234,6 +241,61 @@ describe('admin UsageView route filters', () => {
   afterEach(() => {
     Object.keys(routeQuery).forEach((key) => delete routeQuery[key])
     vi.useRealTimers()
+  })
+
+  it('resets progress before the next page arrives and cancels without an error or download', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    list.mockClear()
+    vi.mocked(saveAs).mockClear()
+    const vm = wrapper.vm as any
+    try {
+      list.mockResolvedValueOnce({ items: [{ model: "m" }], total: 1 })
+      await vm.exportToExcel()
+      expect(vm.exportProgress.progress).toBe(100)
+      expect(saveAs).toHaveBeenCalledTimes(1)
+
+      list.mockImplementationOnce((_params, { signal }: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => reject(new Error('canceled')), { once: true })
+        })
+      )
+      const pending = vm.exportToExcel()
+      await flushPromises()
+      expect(list).toHaveBeenCalledTimes(2)
+      expect(vm.exportProgress).toMatchObject({ show: true, progress: 0, current: 0, total: 0, estimatedTime: '' })
+      vm.cancelExport()
+      await pending
+
+      expect(vm.appStore.showError).not.toHaveBeenCalled()
+      expect(saveAs).toHaveBeenCalledTimes(1)
+      expect(vm.exportProgress.show).toBe(false)
+      expect(vm.exporting).toBe(false)
+      await vm.exportToExcel()
+      expect(saveAs).toHaveBeenCalledTimes(2)
+    } finally {
+      wrapper.unmount()
+    }
+  })
+
+  it('still reports genuine export failures', async () => {
+    const wrapper = mountRouteFilteredUsageView()
+    await flushPromises()
+    list.mockClear()
+    vi.mocked(saveAs).mockClear()
+    const vm = wrapper.vm as any
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      list.mockRejectedValueOnce(new Error('network failure'))
+      await vm.exportToExcel()
+      expect(vm.appStore.showError).toHaveBeenCalledWith('Export Failed')
+      expect(saveAs).not.toHaveBeenCalled()
+      expect(vm.exportProgress.show).toBe(false)
+      expect(vm.exporting).toBe(false)
+    } finally {
+      log.mockRestore()
+      wrapper.unmount()
+    }
   })
 
   it('marks the fast list total as a lower bound and clears it on the last page', async () => {

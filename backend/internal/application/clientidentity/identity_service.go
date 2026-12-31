@@ -125,10 +125,10 @@ func IsClaudeThirdPartyClient(ua string) bool {
 
 func acceptableFingerprintUserAgent(raw string) (string, fingerprintUserAgentVersion, bool) {
 	ua, version, ok := parseFingerprintUserAgentShape(raw)
-	if !ok || IsClaudeThirdPartyClient(ua) {
+	if !ok || !strings.EqualFold(version.product, claudeCLIUserAgentProduct) || IsClaudeThirdPartyClient(ua) {
 		return ua, version, false
 	}
-	if strings.EqualFold(version.product, claudeCLIUserAgentProduct) && claudeCLICurrentMajor > 0 &&
+	if claudeCLICurrentMajor > 0 &&
 		version.major > claudeCLICurrentMajor+maxClaudeCLIMajorVersionSkew {
 		return ua, version, false
 	}
@@ -190,12 +190,14 @@ func NewIdentityService(cache ports.IdentityCache) *IdentityService {
 // 如果缓存不存在，生成随机ClientID并从请求头创建指纹，然后缓存
 func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID int64, headers http.Header) (*domain.Fingerprint, error) {
 	clientUA, clientVersion, clientUAAcceptable := acceptableFingerprintUserAgent(headers.Get("User-Agent"))
+	clientUAAcceptable = clientUAAcceptable && compatibleSDKLanguage(headers.Get("X-Stainless-Lang"))
 
 	// 尝试从缓存获取指纹
 	cached, err := s.cache.GetFingerprint(ctx, accountID)
 	if err == nil && cached != nil {
 		needWrite := false
 		_, cachedVersion, cachedUAAcceptable := acceptableFingerprintUserAgent(cached.UserAgent)
+		cachedUAAcceptable = (cachedUAAcceptable || cached.UserAgent == GatewayUserAgent) && compatibleSDKLanguage(cached.StainlessLang)
 
 		if !clientUAAcceptable && fingerprintUserAgentLooksLikeClaudeCLI(clientUA) {
 			logger.LegacyPrintf(
@@ -209,12 +211,13 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 		if !cachedUAAcceptable {
 			poisoned := cached.UserAgent
 			// A cache implementation may retain a shared pointer. Repair a private copy.
-			repaired := *cached
+			repaired := DefaultFingerprint
+			repaired.ClientID = cached.ClientID
 			cached = &repaired
 			if clientUAAcceptable {
 				mergeHeadersIntoFingerprint(cached, headers)
 				cached.UserAgent = clientUA
-			} else if IsClaudeThirdPartyClient(poisoned) || IsClaudeThirdPartyClient(clientUA) {
+			} else if !fingerprintUserAgentLooksLikeClaudeCLI(poisoned) || IsClaudeThirdPartyClient(poisoned) || IsClaudeThirdPartyClient(clientUA) {
 				cached.UserAgent = GatewayUserAgent
 			} else {
 				cached.UserAgent = DefaultFingerprint.UserAgent
@@ -230,6 +233,8 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 		} else if clientUAAcceptable && (cached.UserAgent == GatewayUserAgent || isNewerFingerprintUserAgentVersion(clientVersion, cachedVersion)) {
 			// 版本升级：merge 语义 — 仅更新请求中实际携带的字段，保留缓存值
 			// 避免缺失的头被硬编码默认值覆盖（如新 CLI 版本 + 旧 SDK 默认值的不一致）
+			upgraded := *cached
+			cached = &upgraded
 			mergeHeadersIntoFingerprint(cached, headers)
 			cached.UserAgent = clientUA
 			needWrite = true
@@ -241,6 +246,8 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 		}
 
 		if needWrite {
+			refreshed := *cached
+			cached = &refreshed
 			cached.UpdatedAt = time.Now().Unix()
 			if err := s.cache.SetFingerprint(ctx, accountID, cached); err != nil {
 				logger.LegacyPrintf("service.identity", "Warning: failed to refresh fingerprint for account %d: %v", accountID, err)
@@ -273,28 +280,21 @@ func (s *IdentityService) GetOrCreateFingerprint(ctx context.Context, accountID 
 	return fp, nil
 }
 
+func compatibleSDKLanguage(lang string) bool {
+	return lang == "" || lang == "js"
+}
+
 // createFingerprintFromHeaders 从请求头创建指纹
 func (s *IdentityService) createFingerprintFromHeaders(headers http.Header) *domain.Fingerprint {
-	fp := &domain.Fingerprint{}
-
-	// 获取User-Agent
-	if ua, _, ok := acceptableFingerprintUserAgent(headers.Get("User-Agent")); ok {
-		fp.UserAgent = ua
-	} else if IsClaudeThirdPartyClient(ua) {
+	fp := DefaultFingerprint
+	ua, _, ok := acceptableFingerprintUserAgent(headers.Get("User-Agent"))
+	if ok && compatibleSDKLanguage(headers.Get("X-Stainless-Lang")) {
+		mergeHeadersIntoFingerprint(&fp, headers)
+	} else if (ua != "" && !fingerprintUserAgentLooksLikeClaudeCLI(ua)) || IsClaudeThirdPartyClient(ua) || !compatibleSDKLanguage(headers.Get("X-Stainless-Lang")) {
+		// Keep the gateway placeholder for other clients. Their headers are request-local.
 		fp.UserAgent = GatewayUserAgent
-	} else {
-		fp.UserAgent = DefaultFingerprint.UserAgent
 	}
-
-	// 获取x-stainless-*头，如果没有则使用默认值
-	fp.StainlessLang = getHeaderOrDefault(headers, "X-Stainless-Lang", DefaultFingerprint.StainlessLang)
-	fp.StainlessPackageVersion = getHeaderOrDefault(headers, "X-Stainless-Package-Version", DefaultFingerprint.StainlessPackageVersion)
-	fp.StainlessOS = getHeaderOrDefault(headers, "X-Stainless-OS", DefaultFingerprint.StainlessOS)
-	fp.StainlessArch = getHeaderOrDefault(headers, "X-Stainless-Arch", DefaultFingerprint.StainlessArch)
-	fp.StainlessRuntime = getHeaderOrDefault(headers, "X-Stainless-Runtime", DefaultFingerprint.StainlessRuntime)
-	fp.StainlessRuntimeVersion = getHeaderOrDefault(headers, "X-Stainless-Runtime-Version", DefaultFingerprint.StainlessRuntimeVersion)
-
-	return fp
+	return &fp
 }
 
 // mergeHeadersIntoFingerprint 将请求头中实际存在的字段合并到现有指纹中（用于版本升级场景）
@@ -320,14 +320,6 @@ func mergeHeader(headers http.Header, key string, target *string) {
 	if v := headers.Get(key); v != "" {
 		*target = v
 	}
-}
-
-// getHeaderOrDefault 获取header值，如果不存在则返回默认值
-func getHeaderOrDefault(headers http.Header, key, defaultValue string) string {
-	if v := headers.Get(key); v != "" {
-		return v
-	}
-	return defaultValue
 }
 
 // ApplyFingerprint 将指纹应用到请求头（覆盖原有的x-stainless-*头）

@@ -623,8 +623,12 @@ func buildParts(content json.RawMessage, toolIDToName map[string]string, allowDu
 			// 解析 content
 			resultContent, inlineParts := parseToolResultContentWithInlineParts(block.Content, block.IsError)
 
+			resultKey := "result"
+			if block.IsError && allowDummyThought {
+				resultKey = "error"
+			}
 			response := &GeminiFunctionResponse{
-				Name: funcName, Response: map[string]any{"result": resultContent}, ID: block.ToolUseID,
+				Name: funcName, Response: map[string]any{resultKey: resultContent}, ID: block.ToolUseID,
 			}
 			if multimodalToolResults {
 				response.Parts = make([]GeminiFunctionResponsePart, 0, len(inlineParts))

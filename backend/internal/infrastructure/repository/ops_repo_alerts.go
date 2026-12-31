@@ -640,9 +640,6 @@ func (r *opsRepository) CreateAlertSilence(ctx context.Context, input *domain.Op
 		return nil, fmt.Errorf("invalid rule_id")
 	}
 	platform := strings.TrimSpace(input.Platform)
-	if platform == "" {
-		return nil, fmt.Errorf("invalid platform")
-	}
 	if input.Until.IsZero() {
 		return nil, fmt.Errorf("invalid until")
 	}
@@ -716,9 +713,6 @@ func (r *opsRepository) IsAlertSilenced(ctx context.Context, ruleID int64, platf
 		return false, fmt.Errorf("invalid rule id")
 	}
 	platform = strings.TrimSpace(platform)
-	if platform == "" {
-		return false, nil
-	}
 	if now.IsZero() {
 		now = time.Now().UTC()
 	}
@@ -851,4 +845,19 @@ func opsNullJSONMap(v map[string]any) (any, error) {
 		return sql.NullString{}, nil
 	}
 	return sql.NullString{String: string(b), Valid: true}, nil
+}
+
+// GetAlertRuleFilters reads just the rule that owns this silence.
+func (r *opsRepository) GetAlertRuleFilters(ctx context.Context, id int64) (map[string]any, error) {
+	var raw []byte
+	if err := r.db.QueryRowContext(ctx, "SELECT filters FROM ops_alert_rules WHERE id = $1", id).Scan(&raw); err != nil {
+		return nil, err
+	}
+	var filters map[string]any
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &filters); err != nil {
+			return nil, err
+		}
+	}
+	return filters, nil
 }

@@ -20,6 +20,7 @@ const (
 	ContentModerationAPIKeysModeReplace = "replace"
 
 	ContentModerationActionOpenAISafety    = "openai_safety"
+	ContentModerationInvalidPromptCategory = ContentModerationActionOpenAISafety + ":invalid_prompt"
 	ContentModerationActionClaudeSafeguard = "claude_safeguard"
 	MaxFlaggedModerationExcerptRunes       = 4000
 	MaxModerationCategoryRunes             = 64

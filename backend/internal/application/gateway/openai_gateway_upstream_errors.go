@@ -489,6 +489,17 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	writeError compatErrorWriter,
 	requestedModel ...string,
 ) (*domain.OpenAIForwardResult, error) {
+	return s.handleCompatErrorResponseWithCode(resp, c, account, writeError, nil, requestedModel...)
+}
+
+func (s *OpenAIGatewayService) handleCompatErrorResponseWithCode(
+	resp *http.Response,
+	c *gin.Context,
+	account *domain.Account,
+	writeError compatErrorWriter,
+	writeCodedError func(*gin.Context, int, string, string, string),
+	requestedModel ...string,
+) (*domain.OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
 	if denied := openAIWorkspaceIPFailure(account, resp.StatusCode, resp.Header, body); denied != nil {
 		return nil, denied
@@ -665,7 +676,11 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		errType = "api_error"
 	}
 
-	writeError(c, resp.StatusCode, errType, upstreamMsg)
+	if writeCodedError != nil && resp.StatusCode == http.StatusBadRequest && gatewayprotocol.GetOpsOpenAISafety(c) == nil && GetOpsCyberPolicy(c) == nil {
+		writeCodedError(c, resp.StatusCode, errType, upstreamMsg, publicCompatBadRequestCode(body))
+	} else {
+		writeError(c, resp.StatusCode, errType, upstreamMsg)
+	}
 	return nil, fmt.Errorf("upstream error: %d %s", resp.StatusCode, upstreamMsg)
 }
 
@@ -690,4 +705,21 @@ func writeMarkedSafetyRule(c *gin.Context, account *domain.Account, statusCode i
 		c.JSON(status, gin.H{"error": gin.H{"type": typ, "message": msg}})
 	}
 	return fmt.Errorf("upstream error: %d (passthrough rule matched)", statusCode)
+}
+
+// Only expose known error categories. A message prefix or an arbitrary
+// provider-specific string is not a structured client error code.
+func publicCompatBadRequestCode(body []byte) string {
+	if !gjson.ValidBytes(body) {
+		return ""
+	}
+	field := gjson.GetBytes(body, "error.code")
+	if field.Type != gjson.String {
+		return ""
+	}
+	code := strings.TrimSpace(field.Str)
+	if code == "upstream_error" || code == "invalid_function_parameters" || isOpenAIStreamDeterministicClientErrorCode(code) {
+		return code
+	}
+	return ""
 }

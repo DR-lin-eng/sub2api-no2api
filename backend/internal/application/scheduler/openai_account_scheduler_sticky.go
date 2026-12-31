@@ -73,10 +73,8 @@ func (s *DefaultOpenAIAccountScheduler) SelectBySessionHash(
 		!AccountSupportsOpenAICapabilities(account, req.RequiredCapability, req.RequiredImageCapability) {
 		return nil, 0, nil
 	}
+	// An incompatible probe must not evict a valid binding for another transport.
 	if !s.IsAccountTransportCompatible(account, req.RequiredTransport) {
-		if !req.EphemeralStickyAccount {
-			_ = s.sticky.DeleteStickySessionAccountID(ctx, req.GroupID, sessionHash)
-		}
 		return nil, 0, nil
 	}
 	original := account
@@ -95,11 +93,8 @@ func (s *DefaultOpenAIAccountScheduler) SelectBySessionHash(
 		}
 		return nil, 0, nil
 	}
-	if !s.IsAccountTransportCompatible(account, req.RequiredTransport) ||
+	if !s.IsAccountRequestCompatible(ctx, account, req) || !s.IsAccountTransportCompatible(account, req.RequiredTransport) ||
 		!AccountSupportsOpenAICapabilities(account, req.RequiredCapability, req.RequiredImageCapability) {
-		if !req.EphemeralStickyAccount {
-			_ = s.sticky.DeleteStickySessionAccountID(ctx, req.GroupID, sessionHash)
-		}
 		return nil, 0, nil
 	}
 	if req.IsStreaming {

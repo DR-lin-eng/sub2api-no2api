@@ -194,3 +194,7 @@ func (m *opsRepoMock) GetLatestHourlyBucketStart(ctx context.Context) (time.Time
 func (m *opsRepoMock) GetLatestDailyBucketDate(ctx context.Context) (time.Time, bool, error) {
 	return time.Time{}, false, nil
 }
+
+func (m *opsRepoMock) GetAlertRuleFilters(context.Context, int64) (map[string]any, error) {
+	return nil, nil
+}

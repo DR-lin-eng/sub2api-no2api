@@ -328,6 +328,14 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 	}
 	logger.L().Debug("openai chat_completions: model mapping applied", logFields...)
 
+	responsesLite := account.IsOpenAI() && c != nil && c.Request != nil && isOpenAIResponsesLiteHeader(c.GetHeader(gatewayprotocol.ResponsesLiteHeader))
+	if responsesLite {
+		responsesBody, err = normalizeOpenAIForwardLiteRequest(c, account, responsesBody)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	if account.Type == domain.AccountTypeOAuth || account.UsesOpenAICodexProtocol() {
 		var reqBody map[string]any
 		if err := jsonx.Unmarshal(responsesBody, &reqBody); err != nil {
@@ -337,6 +345,7 @@ func (s *OpenAIGatewayService) forwardAsChatCompletions(
 		codexResult := applyCodexOAuthTransformWithOptions(reqBody, codexOAuthTransformOptions{
 			SkipDefaultInstructions:             !isResponsesShape,
 			OmitPromotedSystemMessagesFromInput: !isResponsesShape && !isJSONObjectFormat,
+			ResponsesLite:                       responsesLite,
 		})
 		if !isResponsesShape {
 			ensureCodexOAuthInstructionsField(reqBody)

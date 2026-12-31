@@ -552,6 +552,12 @@ describe('admin UsageTable tooltip', () => {
       expectedBadge: 'Possible version variant',
     },
     {
+      name: 'Helium thinking tier reported as versioned base',
+      sent: 'gemini-helium-high',
+      responseModel: 'models/gemini-4-helium',
+      expectedBadge: 'Possible version variant',
+    },
+    {
       name: 'Gemini tier changed',
       sent: 'gemini-4-neon-xhigh',
       responseModel: 'gemini-4-neon-low',

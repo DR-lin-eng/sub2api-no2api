@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -278,7 +279,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			input.BillingModelSource,
 			result.UpstreamResponseModel,
 			result.UpstreamResponseModelConflict,
-			result.ImageCount > 0 || result.VideoCount > 0 || result.WebSearchCalls > 0,
+			result.ImageCount > 0 || result.VideoCount > 0 || result.WebSearchCalls > 0 || result.GrokVoiceUnits > 0,
 		); responseModel != "" && !strings.EqualFold(responseModel, strings.TrimSpace(costResolution.BillingModel)) {
 			responsePricing := s.resolveOpenAIBillingPricing(ctx, responseModel, apiKey)
 			if responseModelPricingIdentified(responsePricing, s.billingService, responseModel) {
@@ -567,6 +568,18 @@ func (s *OpenAIGatewayService) CalculateOpenAIRecordUsageCostWithResolution(
 	modelLongContextExempt bool,
 ) (openAIRecordUsageCostResolution, error) {
 	billingModel := firstUsageBillingModel(billingModels)
+	if result != nil && result.GrokVoiceUnits > 0 && PlatformFromAPIKey(apiKey) == domain.PlatformGrok {
+		model := result.Model
+		if model != "tts" && model != "stt" || math.IsNaN(result.GrokVoiceUnits) || math.IsInf(result.GrokVoiceUnits, 0) {
+			return openAIRecordUsageCostResolution{}, errors.New("invalid Grok voice metering")
+		}
+		if price := s.ResolveOpenAIChannelPricing(ctx, model, apiKey); price != nil && price.Mode == domain.BillingModePerRequest {
+			cost, err := s.billingService.CalculateCostUnified(appbilling.CostInput{Ctx: ctx, Model: model, GroupID: apiKey.GroupID, Group: apiKey.Group, UsageUnits: result.GrokVoiceUnits, SizeTier: model, RateMultiplier: multiplier, Resolver: s.resolver, Resolved: price, PricingAt: OpenAIUsagePricingAtFromContext(ctx)})
+			return openAIRecordUsageCostResolution{Cost: cost, BillingModel: model, Pricing: price}, err
+		}
+		total := appbilling.GrokVoiceUnitPrice(model) * result.GrokVoiceUnits
+		return openAIRecordUsageCostResolution{BillingModel: model, Cost: &appbilling.CostBreakdown{TotalCost: total, ActualCost: total * math.Max(0, multiplier), BillingMode: string(domain.BillingModePerRequest)}}, nil
+	}
 	if result != nil && result.WebSearchCalls > 0 {
 		// Codex alpha/search 网页搜索按次计费：上游不返回 usage/token 字段，单价只取
 		// 分组覆盖价（nil 时默认 0.01 = 官方 $10/1000 次），不参与渠道级模型定价。

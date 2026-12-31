@@ -61,7 +61,7 @@ func TestUpstreamRefusalCountingScope(t *testing.T) {
 				domain.SettingKeyContentModerationConfig: `{"enabled":false,"mode":"off","auto_ban_enabled":true,"ban_threshold":3,"violation_window_hours":24` + tc.extra + "}",
 			}}, repo, nil, nil, users, nil, nil)
 			t.Cleanup(svc.Stop)
-			hit := OpenAISafetyRecordInput{UserID: 501, Model: "gpt-5.4", UpstreamStatus: 400, UpstreamCode: "invalid_prompt", LogOnly: tc.logOnly}
+			hit := OpenAISafetyRecordInput{UserID: 501, Model: "gpt-5.4", UpstreamStatus: 400, UpstreamCode: "content_filter", LogOnly: tc.logOnly}
 			svc.RecordOpenAISafetyEvent(ctx, hit)
 			svc.RecordCyberPolicyEvent(ctx, CyberPolicyRecordInput{UserID: 501, Action: domain.ContentModerationActionClaudeSafeguard, Model: "claude-opus-5-6", LogOnly: tc.logOnly})
 			for _, m := range []string{"gpt-image-2", "gemini-2.5-flash-image", "grok-2-image", "imagen-3", "dall-e-3"} {
@@ -132,4 +132,28 @@ func TestOpenAISafetyFullQueueAppliesBoundedFallback(t *testing.T) {
 	require.Len(t, logs, 1)
 	require.Equal(t, 1, logs[0].ViolationCount)
 	require.Zero(t, svc.asyncDropped.Load())
+}
+
+func TestInvalidPromptIsOnlyEvidence(t *testing.T) {
+	users := &contentModerationTestUserRepo{user: &domain.User{ID: 501, Role: domain.RoleUser, Status: domain.StatusActive}}
+	repo := &testutil.ContentModerationTestRepo{}
+	mail := &cyberOrderingTestRepo{}
+	svc := NewContentModerationService(&testutil.ContentModerationTestSettingRepo{Values: map[string]string{
+		domain.SettingKeyRiskControlEnabled: "true", domain.SettingKeyContentModerationConfig: `{"auto_ban_enabled":true,"ban_threshold":1,"email_on_hit":true}`,
+	}}, repo, nil, nil, users, nil, safetyTestMailer{mail})
+	t.Cleanup(svc.Stop)
+	for _, in := range []OpenAISafetyRecordInput{{UpstreamCode: "invalid_prompt"}, {UpstreamType: "INVALID_PROMPT"}, {Category: domain.ContentModerationInvalidPromptCategory}} {
+		in.UserID = 501
+		in.UserEmail = "user@example.invalid"
+		in.Model = "gpt-5.4"
+		svc.RecordOpenAISafetyEvent(t.Context(), in)
+	}
+	for _, log := range testutil.RequireContentModerationLogCount(t, repo, 3) {
+		require.Equal(t, domain.ContentModerationInvalidPromptCategory, log.HighestCategory)
+		require.Equal(t, domain.ContentModerationModeRiskControlLogOnly, log.Mode)
+		require.Zero(t, log.ViolationCount)
+		require.False(t, log.AutoBanned)
+	}
+	require.Equal(t, domain.StatusActive, users.user.Status)
+	require.Empty(t, mail.snapshot())
 }

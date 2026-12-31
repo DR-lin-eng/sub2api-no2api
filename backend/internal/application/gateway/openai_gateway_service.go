@@ -539,6 +539,9 @@ func (s *OpenAIGatewayService) IsUpstreamModelRestrictedByChannel(ctx context.Co
 	if s.channelService == nil {
 		return false
 	}
+	if approuting.CompositePoolActive(ctx) {
+		ctx = approuting.WithResolvedTargetPlatform(ctx, account.Platform)
+	}
 	if forwardModel, ok := scheduler.OpenAIForwardModelFromContext(ctx); ok {
 		requestedModel = forwardModel.Model
 		requireCompact = forwardModel.UseCompactModelMapping

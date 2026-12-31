@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"sort"
 	"strconv"
@@ -30,6 +31,39 @@ func (f compositePoolAttemptPolicyFailure) denied() bool {
 	return f.QuotaErr != nil || f.ChannelRestricted || f.MessagesDispatchForbidden
 }
 
+func (f compositePoolAttemptPolicyFailure) priority() int {
+	switch {
+	case f.QuotaErr != nil:
+		return 3
+	case f.MessagesDispatchForbidden:
+		return 2
+	case f.ChannelRestricted:
+		return 1
+	}
+	return 0
+}
+
+// An earlier channel denial cannot turn an unrelated capacity failure on
+// the remaining platforms into a 404, or mask a real upstream failure.
+func (d *compositePoolPlatformDenials) terminal(ctx context.Context, selectionErr error, upstream *domain.UpstreamFailoverError) bool {
+	if upstream != nil || !d.last.denied() {
+		return false
+	}
+	if d.last.priority() > 1 || errors.Is(selectionErr, domain.ErrChannelModelRestricted) {
+		return true
+	}
+	platforms := routing.CompositeCandidatePlatformsFromContext(ctx)
+	if len(platforms) == 0 {
+		return false
+	}
+	for _, platform := range platforms {
+		if _, denied := d.denied[platform]; !denied && !routing.CompositePoolPlatformDenied(ctx, platform) {
+			return false
+		}
+	}
+	return true
+}
+
 func (f compositePoolAttemptPolicyFailure) deniesPlatform() bool {
 	return f.QuotaErr != nil || f.MessagesDispatchForbidden || (f.ChannelRestricted && !f.AccountChannelRestricted)
 }
@@ -56,7 +90,9 @@ func (d *compositePoolPlatformDenials) context(ctx context.Context) context.Cont
 }
 
 func (d *compositePoolPlatformDenials) reject(account *domain.Account, failure compositePoolAttemptPolicyFailure) {
-	d.last = failure
+	if failure.priority() > d.last.priority() {
+		d.last = failure
+	}
 	if account != nil && failure.deniesPlatform() {
 		d.denied[account.Platform] = struct{}{}
 	}
@@ -108,6 +144,9 @@ func respondCompositePoolAttemptPolicyFailure(c *gin.Context, failure compositeP
 		write(c, status, code, message)
 	} else if failure.MessagesDispatchForbidden {
 		write(c, http.StatusForbidden, "permission_error", "This group does not allow /v1/messages dispatch")
+	} else if failure.ChannelRestricted {
+		cls := classifyChannelRestriction(c, "")
+		write(c, cls.Status, cls.ErrType, cls.Message)
 	} else {
 		write(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable")
 	}

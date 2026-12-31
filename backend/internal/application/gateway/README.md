@@ -13,7 +13,8 @@
 | OpenAI Responses 自动透传 | `openai_gateway_passthrough.go` 持有请求编排；`openai_gateway_passthrough_request.go` 构建上游请求；`openai_gateway_passthrough_stream.go`、`_stream_support.go`、`_stream_errors.go` 分别处理流转发、事件状态与失败映射；`_nonstream.go`、`_errors.go`、`_headers.go` 处理聚合响应、错误响应和头部策略 |
 | HTTP/SSE 单次尝试 | `openai_gateway_forward_http.go`、`openai_gateway_stream*.go` |
 | Chat Completions 回程 | `openai_gateway_chat_completions.go` 处理流式事件，`openai_gateway_chat_completions_buffered.go` 聚合非流式 JSON，`openai_stream_rule.go` 按本次尝试的原始错误帧执行停调策略 |
-| WS 入口与逐轮编排 | `openai_ws_forwarder_ingress*.go`、`openai_ws_forwarder_v2*.go` |
+| Grok 原生网页和 X 搜索、语音 | `openai_x_search.go`、`grok_voice.go` 负责上游请求、语音归属与计量 |
+| WS 入口与逐轮编排 | `openai_ws_ingress_dial.go`、`openai_ws_forwarder_ingress*.go`、`openai_ws_forwarder_v2*.go` |
 | App / 原生 Images | `openai_images*.go` |
 | Seedance 视频任务、计价与归属 | `multimodal_media*.go`、`multimodal_seedance.go`、`multimodal_ark*.go`、`multimodal_video_token_billing.go`、`video_balance_hold*.go` |
 | 方舟与第三方视频互转 | `multimodal_ark_native.go` 按客户端协议生成回执，`multimodal_media_native.go` 按任务原协议读取并交付成片。双向转换复用归属校验和结算，见[互转规则](../../../../docs/CUSTOM_MODELS_AND_MEDIA.md#方舟与第三方视频互转)。 |

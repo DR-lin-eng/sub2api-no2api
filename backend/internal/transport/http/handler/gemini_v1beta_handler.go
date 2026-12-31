@@ -450,7 +450,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	}
 	if cacheBinding != nil {
 		if h.gatewayService.IsAccountModelRestrictedByChannel(c.Request.Context(), apiKey.GroupID, cacheBinding.Account, modelName) {
-			googleError(c, http.StatusServiceUnavailable, "No available Gemini accounts supporting model: "+modelName)
+			cls := classifyChannelRestriction(c, modelName)
+			googleError(c, cls.Status, cls.Message)
 			return
 		}
 		body = cacheBinding.Body
@@ -605,7 +606,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				googleError(c, http.StatusServiceUnavailable, "Service temporarily unavailable, please retry later")
 				return
 			}
-			if interaction && skippedIncompatible.Load() && fs.LastFailoverErr == nil && errors.Is(err, domain.ErrNoAvailableAccounts) {
+			if !errors.Is(err, domain.ErrChannelModelRestricted) && interaction && skippedIncompatible.Load() && fs.LastFailoverErr == nil && errors.Is(err, domain.ErrNoAvailableAccounts) {
 				googleError(c, http.StatusBadRequest, "No compatible Gemini accounts available for Interactions API")
 				return
 			}
@@ -614,8 +615,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				if p := effectiveAPIKeyPlatform(c, apiKey); p == domain.PlatformAntigravity {
 					diagPlatform = domain.PlatformAntigravity
 				}
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, modelName, modelName, diagPlatform)
-				if !cls.ModelNotFound {
+				cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, apiKey, modelName, modelName, diagPlatform, err)
+				if !cls.ModelNotFound && cls.Status != http.StatusTooManyRequests {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 					cls.Message = "No available Gemini accounts: " + err.Error()
 				}

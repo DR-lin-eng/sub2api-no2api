@@ -39,6 +39,10 @@ func TestSettingServiceOpenAIWSModeRouterV2RuntimeOverride(t *testing.T) {
 			"openai_oauth_responses_websockets_v2_mode": OpenAIWSIngressModeCtxPool,
 		},
 	}
+	// Explicit mode is authoritative even on the legacy selector. With
+	// no explicit configuration the router switch still controls the default.
+	require.Equal(t, OpenAIUpstreamTransportResponsesWebsocketV2, resolver.Resolve(account).Transport)
+	delete(account.Extra, "openai_oauth_responses_websockets_v2_mode")
 	require.Equal(t, OpenAIUpstreamTransportHTTPSSE, resolver.Resolve(account).Transport)
 
 	updated := settings.ParseSettings(repo.values)

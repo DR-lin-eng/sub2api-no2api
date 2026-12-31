@@ -140,10 +140,14 @@ func (s *OpenAIGatewayService) ForwardGrokXSearch(
 	}
 	s.updateGrokUsageFromResponse(modelCtx, account, resp.Header, resp.StatusCode)
 
+	model := "grok-x-search"
+	if gjson.GetBytes(body, "tools.0.type").Str == "web_search" {
+		model = "grok-web-search"
+	}
 	result := &domain.OpenAIForwardResult{
 		RequestID:        strings.TrimSpace(requestID),
 		ResponseID:       strings.TrimSpace(response.ID),
-		Model:            "grok-x-search",
+		Model:            model,
 		UpstreamModel:    upstreamModel,
 		UpstreamEndpoint: grokChatResponsesEndpoint,
 		ResponseHeaders:  resp.Header.Clone(),

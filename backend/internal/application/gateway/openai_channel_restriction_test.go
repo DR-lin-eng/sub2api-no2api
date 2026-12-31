@@ -5,9 +5,13 @@ package gateway
 import (
 	"context"
 	"testing"
+	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/scheduler"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/nilcontract"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/testutil"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -39,6 +43,7 @@ func TestOpenAISelectAccountForModelWithExclusions_ChannelMappedRestrictionRejec
 	_, err := svc.SelectAccountForModelWithExclusions(context.Background(), &groupID, "", "gpt-4.1", nil)
 	require.ErrorIs(t, err, domain.ErrNoAvailableAccounts)
 	require.Contains(t, err.Error(), "channel pricing restriction")
+	require.ErrorIs(t, err, domain.ErrChannelModelRestricted)
 }
 
 func TestOpenAISelectAccountForModelWithExclusions_UpstreamRestrictionSkipsDisallowedAccount(t *testing.T) {
@@ -285,4 +290,56 @@ func TestOpenAISelectAccountForModelWithExclusions_StickyRestrictedUpstreamFalls
 	require.Equal(t, int64(2), account.ID)
 	require.Equal(t, 1, cache.deletedSessions["openai:sticky-session"])
 	require.Equal(t, int64(2), cache.sessionBindings["openai:sticky-session"])
+}
+
+func TestChannelSelectionPersistentEligibility(t *testing.T) {
+	for _, platform := range []string{domain.PlatformOpenAI, domain.PlatformAnthropic} {
+		for _, batch := range []bool{false, true} {
+			for _, peer := range []string{"disabled", "cooling", "excluded", "allowed"} {
+				groupID := int64(10)
+				channel := newTestChannelService(makeStandardRepo(domain.Channel{
+					ID: 1, Status: domain.StatusActive, GroupIDs: []int64{groupID}, RestrictModels: true, BillingModelSource: domain.BillingModelSourceUpstream,
+					ModelPricing: []domain.ChannelModelPricing{{Platform: platform, Models: []string{"allowed"}}},
+				}, map[int64]string{groupID: platform}))
+				accounts := []domain.Account{}
+				for n, target := range []string{"blocked", "allowed"} {
+					accounts = append(accounts, domain.Account{ID: int64(n + 1), Platform: platform, Status: domain.StatusActive, Type: domain.AccountTypeAPIKey, GroupIDs: []int64{groupID}, Schedulable: true, Concurrency: 1, Priority: n, Credentials: map[string]any{"model_mapping": map[string]any{"public": target}}})
+				}
+				excluded := map[int64]struct{}{}
+				switch peer {
+				case "disabled":
+					accounts[1].Schedulable = false
+				case "cooling":
+					accounts[1].RateLimitResetAt = new(time.Now().Add(time.Minute))
+				case "excluded":
+					excluded[2] = struct{}{}
+				}
+				repo := &testutil.MockAccountRepoForPlatform{Accounts: accounts, AccountsByID: map[int64]*domain.Account{1: &accounts[0], 2: &accounts[1]}}
+				cfg := testConfig()
+				cfg.Gateway.Scheduling.LoadBatchEnabled = batch
+				con := scheduler.NewConcurrencyService(schedulerTestConcurrencyCache{})
+				var result *scheduler.AccountSelectionResult
+				var err error
+				if platform == domain.PlatformOpenAI {
+					svc := &OpenAIGatewayService{channelService: channel, accountRepo: repo, cfg: cfg, concurrencyService: con}
+					result, err = svc.SelectAccountWithLoadAwareness(t.Context(), &groupID, "", "public", excluded)
+				} else {
+					svc := &GatewayService{channelService: channel, accountRepo: repo, cfg: cfg, concurrencyService: con, groupRepo: &mockGroupRepoForGateway{groups: map[int64]*domain.Group{groupID: {ID: groupID, Status: domain.StatusActive, Platform: platform, Hydrated: true}}}}
+					result, err = svc.SelectAccountWithLoadAwareness(t.Context(), &groupID, "", "public", excluded, "", 0)
+				}
+				if peer == "allowed" {
+					require.NoError(t, err, platform)
+					require.EqualValues(t, 2, result.Account.ID)
+					result.ReleaseFunc()
+					continue
+				}
+				require.ErrorIs(t, err, domain.ErrNoAvailableAccounts, "%s batch=%v peer=%s", platform, batch, peer)
+				if peer == "disabled" {
+					require.ErrorIs(t, err, domain.ErrChannelModelRestricted, platform)
+				} else {
+					require.NotErrorIs(t, err, domain.ErrChannelModelRestricted, peer)
+				}
+			}
+		}
+	}
 }

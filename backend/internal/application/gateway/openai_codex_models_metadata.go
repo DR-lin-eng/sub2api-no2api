@@ -9,6 +9,8 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/modules/modelcatalog"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/openai"
+
+	"github.com/tidwall/gjson"
 )
 
 // ImageInputModelsExtraKey lets custom OpenAI API-key accounts (e.g. vLLM/SGLang)
@@ -96,6 +98,9 @@ func applyCodexMetadataOverride(entry modelcatalog.Descriptor, override modelcat
 }
 
 func EnrichCodexModelsManifest(body []byte, account *domain.Account) ([]byte, error) {
+	return enrichCodexModelsManifest(body, account, false)
+}
+func enrichCodexModelsManifest(body []byte, account *domain.Account, generated bool) ([]byte, error) {
 	envelope, entries, err := codexMappingCatalogEntries(body)
 	if err != nil {
 		return nil, err
@@ -154,6 +159,7 @@ func EnrichCodexModelsManifest(body []byte, account *domain.Account) ([]byte, er
 		}
 		merged = applyCodexMetadataOverride(merged, overrides[id])
 		normalizeCodexReasoningLevels(merged)
+		completeCodexInstructions(merged, metadataID, generated, len(entries))
 		encoded, err := json.Marshal(merged)
 		if err != nil {
 			return nil, err
@@ -254,5 +260,36 @@ func normalizeCodexReasoningLevels(entry modelcatalog.Descriptor) {
 	}
 	if values != nil {
 		entry["supported_reasoning_levels"], _ = json.Marshal(values)
+	}
+}
+
+// Reuse a neutral fallback for custom IDs. Never advertise a GPT identity
+// for a different family or amplify an arbitrary model list with long prompts.
+var neutralCodexInstructions = json.RawMessage(`"You are Codex, a coding agent."`)
+
+// Keep an explicit base prompt and any nested provider fields. Only generated
+// descriptors need a new model_messages object. Forwarded catalog entries
+// with neither field retain their original representation.
+func completeCodexInstructions(entry modelcatalog.Descriptor, id string, generated bool, count int) {
+	if v := entry["base_instructions"]; len(v) > 2 && v[0] == '"' {
+		return
+	}
+	if raw := entry["model_messages"]; len(raw) > 0 {
+		if tpl := gjson.GetBytes(raw, "instructions_template"); tpl.Type == gjson.String && tpl.Str != "" {
+			entry["base_instructions"] = json.RawMessage(tpl.Raw)
+			return
+		}
+	}
+	if !generated {
+		return
+	}
+	name := domain.CanonicalizeOpenAIModelAliasSpelling(id)
+	prompt := neutralCodexInstructions
+	if count <= 128 && domain.NormalizeKnownOpenAICodexModel(name) != "" && strings.HasPrefix(name, "gpt-") && !strings.HasPrefix(name, "gpt-oss") && !strings.HasPrefix(name, "gpt-image") {
+		prompt, _ = json.Marshal(openai.CodexBaseInstructionsForModel(id))
+	}
+	entry["base_instructions"] = prompt
+	if len(entry["model_messages"]) == 0 {
+		entry["model_messages"], _ = json.Marshal(map[string]json.RawMessage{"instructions_template": prompt})
 	}
 }

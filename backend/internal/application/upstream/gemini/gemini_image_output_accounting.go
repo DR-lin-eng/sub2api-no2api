@@ -75,21 +75,23 @@ func countGeminiImageOutputs(payload []byte) int {
 func countGeminiCandidates(candidates gjson.Result) int {
 	count := 0
 	candidates.ForEach(func(_, candidate gjson.Result) bool {
-		rasterCount := 0
-		svgCount := 0
+		// Inline and URI representations of the same MIME within one candidate
+		// are mirrors. The five supported MIME types need no per-response maps.
+		var counts [geminiImageMIMECount][2]int
 		candidate.Get("content.parts").ForEach(func(_, part gjson.Result) bool {
-			if part.Get("thought").Bool() {
-				return true
-			}
-			switch geminiPartImageKind(part) {
-			case geminiImagePartRaster:
-				rasterCount++
-			case geminiImagePartSVG:
-				svgCount++
+			if !part.Get("thought").Bool() {
+				if mime, source := geminiPartImageInfo(part); mime != geminiImageMIMENone {
+					counts[mime][source]++
+				}
 			}
 			return true
 		})
-		count += max(rasterCount, svgCount)
+		raster := 0
+		for _, n := range counts[geminiImageMIMEGIF:geminiImageMIMESVG] {
+			raster += max(n[0], n[1])
+		}
+		svg := counts[geminiImageMIMESVG]
+		count += max(raster, svg[0], svg[1])
 		return true
 	})
 	return count
@@ -103,8 +105,29 @@ const (
 	geminiImagePartSVG
 )
 
+const (
+	geminiImageMIMENone = iota
+	geminiImageMIMEGIF
+	geminiImageMIMEJPEG
+	geminiImageMIMEPNG
+	geminiImageMIMEWEBP
+	geminiImageMIMESVG
+	geminiImageMIMECount
+)
+
 func geminiPartImageKind(part gjson.Result) geminiImagePartKind {
-	found := geminiImagePartNone
+	mime, _ := geminiPartImageInfo(part)
+	switch mime {
+	case geminiImageMIMENone:
+		return geminiImagePartNone
+	case geminiImageMIMESVG:
+		return geminiImagePartSVG
+	default:
+		return geminiImagePartRaster
+	}
+}
+
+func geminiPartImageInfo(part gjson.Result) (mime, source int) {
 	// Scan the part once so ordinary text does not need four key lookups.
 	part.ForEach(func(key, image gjson.Result) bool {
 		var dataKey string
@@ -120,8 +143,19 @@ func geminiPartImageKind(part gjson.Result) geminiImagePartKind {
 		if !mimeType.Exists() {
 			mimeType = image.Get("mime_type")
 		}
-		kind := geminiImageKindForMIME(strings.ToLower(strings.TrimSpace(mimeType.String())))
-		if kind == geminiImagePartNone {
+		var index int
+		switch strings.ToLower(strings.TrimSpace(mimeType.String())) {
+		case "image/gif":
+			index = geminiImageMIMEGIF
+		case "image/jpeg":
+			index = geminiImageMIMEJPEG
+		case "image/png":
+			index = geminiImageMIMEPNG
+		case "image/webp":
+			index = geminiImageMIMEWEBP
+		case "image/svg+xml":
+			index = geminiImageMIMESVG
+		default:
 			return true
 		}
 		data := image.Get(dataKey)
@@ -129,11 +163,14 @@ func geminiPartImageKind(part gjson.Result) geminiImagePartKind {
 			data = image.Get("file_uri")
 		}
 		if data.Type == gjson.String && strings.TrimSpace(data.Str) != "" {
-			found = kind
+			mime = index
+			if dataKey == "fileUri" {
+				source = 1
+			}
 		}
-		return found == geminiImagePartNone // One part contributes at most one image; never fetch its URI.
+		return mime == geminiImageMIMENone // One part contributes at most one image; never fetch its URI.
 	})
-	return found
+	return mime, source
 }
 
 func geminiImageKindForMIME(mimeType string) geminiImagePartKind {

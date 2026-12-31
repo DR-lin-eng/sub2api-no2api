@@ -71,13 +71,19 @@ func (h *GatewayHandler) forwardMessagesInGroup(c *gin.Context, req *messagesReq
 		)
 		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(sticky.SelectionContext(poolDenials.context(schedulingCtx)), schedulingGroupID, session.key, req.model, fs.FailedAccountIDs, req.parsed.MetadataUserID, req.subject.UserID)
 		if err != nil {
-			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+			if poolDenials.terminal(c.Request.Context(), err, fs.LastFailoverErr) {
 				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, func(c *gin.Context, status int, code, message string) {
 					h.handleStreamingAwareError(c, status, code, message, req.streamStarted)
 				})
 				return nil
 			}
 
+			if poolDenials.last.ChannelRestricted && fs.LastFailoverErr == nil {
+				cls := classifySelectionError(c, poolDenials.context(schedulingCtx), h.gatewayService, group.key, req.model, req.model, session.platform, err)
+				cls = customizeCompositeNoAccountResponse(c, group.key, err, cls)
+				h.handleStreamingAwareError(c, cls.Status, cls.ErrType, cls.Message, req.streamStarted)
+				return nil
+			}
 			if h.retryMessagesSelection(c, req, session, group, fs, err) {
 				continue
 			}

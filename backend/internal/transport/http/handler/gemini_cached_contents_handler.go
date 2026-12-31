@@ -139,6 +139,11 @@ func (h *GatewayHandler) GeminiCachedContentsCreate(c *gin.Context) {
 		APIKey: apiKey, Request: req, RoutedModel: routedModel,
 	})
 	if err != nil {
+		if errors.Is(err, domain.ErrChannelModelRestricted) {
+			cls := classifyChannelRestriction(c, req.Model)
+			googleError(c, cls.Status, cls.Message)
+			return
+		}
 		reqLog.Info("gemini.cached_content_create_failed", zap.Error(err))
 		writeGeminiCachedContentError(c, err)
 		return

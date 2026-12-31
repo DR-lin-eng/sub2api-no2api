@@ -79,5 +79,14 @@ func isGeminiThinkingTierBaseResponse(sentModel, responseModel string) bool {
 		return false
 	}
 	response := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(responseModel)), "models/")
-	return response == base
+	return canonicalGeminiAuditBaseModel(response) == canonicalGeminiAuditBaseModel(base)
+}
+
+// Antigravity reports the versioned base for Helium tier requests.
+// Only audit comparisons use this alias. Routing and billing retain both IDs.
+func canonicalGeminiAuditBaseModel(model string) string {
+	if model == "gemini-4-helium" {
+		return "gemini-helium"
+	}
+	return model
 }

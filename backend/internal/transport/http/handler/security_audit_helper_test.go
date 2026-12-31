@@ -103,7 +103,7 @@ func TestRunSecurityAuditLogsWebSocketChecksAndCacheHits(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	engine := &turnCountingEngine{mode: securityaudit.ModeBlocking}
 	coordinator := securityaudit.NewCoordinator(nil, engine)
-	core, logs := observer.New(zap.InfoLevel)
+	core, logs := observer.New(zap.DebugLevel)
 	reqLog := zap.New(core)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
@@ -115,9 +115,13 @@ func TestRunSecurityAuditLogsWebSocketChecksAndCacheHits(t *testing.T) {
 
 	startLogs := logs.FilterMessage("security_audit.gateway_check_start").All()
 	require.Len(t, startLogs, 1)
+	require.Equal(t, zap.DebugLevel, startLogs[0].Level)
 	require.Equal(t, false, startLogs[0].ContextMap()["cached"])
 	doneLogs := logs.FilterMessage("security_audit.gateway_check_done").All()
 	require.Len(t, doneLogs, 2)
+	for _, entry := range doneLogs {
+		require.Equal(t, zap.DebugLevel, entry.Level)
+	}
 	require.Equal(t, false, doneLogs[0].ContextMap()["cached"])
 	require.Equal(t, true, doneLogs[1].ContextMap()["cached"])
 	require.Equal(t, "allow", doneLogs[1].ContextMap()["decision"])
@@ -143,4 +147,16 @@ func (e *turnCountingEngine) Evaluate(context.Context, securityaudit.Request) (*
 		return e.decisions[call-1], nil
 	}
 	return &securityaudit.PromptDecision{Kind: securityaudit.DecisionAllow, AllowNextStage: true}, nil
+}
+
+func TestSecurityAuditNonAllowLogsAtInfo(t *testing.T) {
+	for _, kind := range []securityaudit.DecisionKind{securityaudit.DecisionBlock, securityaudit.DecisionFlag, securityaudit.DecisionUnavailable, securityaudit.DecisionInvalid} {
+		core, logs := observer.New(zap.DebugLevel)
+		logSecurityAuditDone(zap.New(core), securityaudit.Request{}, securityaudit.Decision{Kind: kind, ErrorCode: "test_code"}, false)
+		entries := logs.FilterMessage("security_audit.gateway_check_done").All()
+		require.Len(t, entries, 1)
+		require.Equal(t, zap.InfoLevel, entries[0].Level)
+		require.Equal(t, string(kind), entries[0].ContextMap()["decision"])
+		require.Equal(t, "test_code", entries[0].ContextMap()["error_code"])
+	}
 }

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	openaiws "github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	coderws "github.com/coder/websocket"
 	"github.com/tidwall/gjson"
 )
@@ -141,7 +140,6 @@ func (p *openAIWSIngressPooledSession) acquireTurnLease(turn int, preferred stri
 	}
 	if acquireErr != nil {
 		canonicalModel := canonicalOpenAIAccountSchedulingModel(p.account, p.originalModel)
-		p.service.handleOpenAIWSDialTransientFailure(p.ctx, p.account, canonicalModel, acquireErr)
 		dialStatus, dialClass, dialCloseStatus, dialCloseReason, dialRespServer, dialRespVia, dialRespCFRay, dialRespReqID := openaiws.SummarizeOpenAIWSDialError(acquireErr)
 		openaiws.LogOpenAIWSModeInfo(
 			"ingress_ws_upstream_acquire_fail account_id=%d turn=%d reason=%s dial_status=%d dial_class=%s dial_close_status=%s dial_close_reason=%s dial_resp_server=%s dial_resp_via=%s dial_resp_cf_ray=%s dial_resp_x_request_id=%s cause=%s preferred_conn_id=%s force_preferred_conn=%v ws_host=%s ws_path=%s proxy_enabled=%v",
@@ -163,27 +161,8 @@ func (p *openAIWSIngressPooledSession) acquireTurnLease(turn int, preferred stri
 			p.path,
 			p.account.ProxyID != nil && p.account.Proxy != nil,
 		)
-		var dialErr *openaiws.OpenAIWSDialError
-		if errors.As(acquireErr, &dialErr) && dialErr != nil && dialErr.StatusCode == http.StatusTooManyRequests {
-			p.service.persistOpenAIWSRateLimitSignal(p.ctx, p.account, dialErr.ResponseHeaders, nil, "rate_limit_exceeded", "rate_limit_error", strings.TrimSpace(acquireErr.Error()))
-			return nil, &domain.UpstreamFailoverError{
-				StatusCode:      http.StatusTooManyRequests,
-				ResponseHeaders: openaiws.CloneHeader(dialErr.ResponseHeaders),
-			}
-		}
-		if errors.Is(acquireErr, openaiws.ErrOpenAIWSPreferredConnUnavailable) {
-			return nil, openaiws.NewOpenAIWSClientCloseError(
-				coderws.StatusPolicyViolation,
-				"upstream continuation connection is unavailable; please restart the conversation",
-				acquireErr,
-			)
-		}
-		if errors.Is(acquireErr, context.DeadlineExceeded) || errors.Is(acquireErr, openaiws.ErrOpenAIWSConnQueueFull) {
-			return nil, openaiws.NewOpenAIWSClientCloseError(
-				coderws.StatusTryAgainLater,
-				"upstream websocket is busy, please retry later",
-				acquireErr,
-			)
+		if mapped, handled := p.service.handleOpenAIWSIngressDialFailure(p.ctx, p.c, p.account, canonicalModel, acquireErr, turn == 1 && !forcePreferredConn && !codexContinuationRecoveryForbidden(p.c), false); handled {
+			return nil, mapped
 		}
 		return nil, acquireErr
 	}
@@ -289,7 +268,7 @@ func (p *openAIWSIngressPooledSession) handleAcquireFailure(firstClientMessage [
 		return denied
 	}
 	fallbackReason, canFallback := classifyOpenAIWSDialHTTPFallback(acquireErr)
-	if p.turn == 1 && !codexContinuationRecoveryForbidden(p.c) && canFallback {
+	if p.turn == 1 && !forcePreferredConn && p.ctx.Err() == nil && !codexContinuationRecoveryForbidden(p.c) && canFallback {
 		p.service.markOpenAIWSFallbackCooling(p.account.ID, fallbackReason)
 		p.c.Set("openai_ws_force_http_bridge_fallback", true)
 		openaiws.LogOpenAIWSModeInfo(

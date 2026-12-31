@@ -116,6 +116,11 @@ func (u *openAIWSIngressSession) selectRoute(firstClientMessage []byte) (handled
 	wsDecision := u.service.getOpenAIWSProtocolResolver().Resolve(u.account)
 	forcedHTTPBridgeFallbackValue, _ := u.c.Get("openai_ws_force_http_bridge_fallback")
 	forcedHTTPBridgeFallback, _ := forcedHTTPBridgeFallbackValue.(bool)
+	// The bridge retry belongs to this attempt. A subsequent account selected
+	// after a failed HTTP attempt must resolve its own transport.
+	if forcedHTTPBridgeFallback {
+		u.c.Set("openai_ws_force_http_bridge_fallback", false)
+	}
 	forceHTTPBridge := u.account.Platform == domain.PlatformGrok ||
 		forcedHTTPBridgeFallback ||
 		u.service.isOpenAIWSFallbackCooling(u.account.ID)
@@ -163,7 +168,7 @@ func (u *openAIWSIngressSession) selectRoute(firstClientMessage []byte) (handled
 				return true, denied
 			}
 			fallbackReason, canFallback := classifyOpenAIWSDialHTTPFallback(passthroughErr)
-			if !canFallback {
+			if !canFallback || u.ctx.Err() != nil || codexContinuationRecoveryForbidden(u.c) {
 				return true, passthroughErr
 			}
 			u.service.markOpenAIWSFallbackCooling(u.account.ID, fallbackReason)

@@ -531,3 +531,18 @@ func TestGatewayRoutesOpenAICountTokensPathIsRegistered(t *testing.T) {
 	router.ServeHTTP(w, req)
 	require.NotEqual(t, http.StatusNotFound, w.Code)
 }
+
+func TestGrokHTTPRoutesRequireGrokGroup(t *testing.T) {
+	router := newGatewayRoutesTestRouter(service.PlatformOpenAI)
+	for _, prefix := range []string{"", "/v1"} {
+		for _, tc := range []struct{ method, path string }{
+			{"POST", "/web_search"}, {"POST", "/tts"}, {"POST", "/stt"}, {"POST", "/custom-voices"}, {"GET", "/custom-voices"}, {"GET", "/custom-voices/id"}, {"PATCH", "/custom-voices/id"}, {"DELETE", "/custom-voices/id"}, {"GET", "/custom-voices/id/audio"},
+		} {
+			req := httptest.NewRequest(tc.method, prefix+tc.path, strings.NewReader(`{"query":"test"}`))
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusNotFound, rec.Code, tc.path)
+			require.Contains(t, rec.Body.String(), "Grok groups", tc.path)
+		}
+	}
+}

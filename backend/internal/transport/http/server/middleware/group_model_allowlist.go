@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/requestmodel"
 
@@ -73,6 +74,9 @@ func GroupModelAllowlist() gin.HandlerFunc {
 		for _, candidate := range models {
 			if c.FullPath() == "/v1beta/interactions" {
 				candidate = strings.TrimPrefix(strings.TrimSpace(candidate), "models/")
+			}
+			if apiKey.Group.Platform == domain.PlatformOpenAI && (c.FullPath() == "/v1/messages" || c.FullPath() == "/messages") {
+				candidate = domain.NormalizeClaudeCodeLongContextModel(candidate)
 			}
 			if !allowlist.Allows(candidate) {
 				blocked = candidate

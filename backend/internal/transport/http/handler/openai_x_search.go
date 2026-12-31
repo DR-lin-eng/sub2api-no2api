@@ -29,6 +29,14 @@ import (
 // XSearch exposes xAI's native x_search tool as a bounded, non-streaming
 // endpoint while retaining the normal gateway scheduling and billing contract.
 func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
+	h.grokStandaloneSearch(c, "x_search")
+}
+
+func (h *OpenAIGatewayHandler) GrokWebSearch(c *gin.Context) {
+	h.grokStandaloneSearch(c, "web_search")
+}
+
+func (h *OpenAIGatewayHandler) grokStandaloneSearch(c *gin.Context, tool string) {
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
 	setOpenAIClientTransportHTTP(c)
@@ -41,7 +49,7 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 	}
 	if apiKey.Group.Platform != domain.PlatformGrok {
 		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalFeatureGate)
-		h.errorResponse(c, http.StatusNotFound, "not_found_error", "X Search API is only available for Grok groups")
+		h.errorResponse(c, http.StatusNotFound, "not_found_error", tool+" is only available for Grok groups")
 		return
 	}
 	subject, ok := middleware2.GetAuthSubjectFromContext(c)
@@ -51,7 +59,7 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 	}
 	reqLog := requestLogger(
 		c,
-		"handler.openai_gateway.x_search",
+		"handler.openai_gateway."+tool,
 		zap.Int64("user_id", subject.UserID),
 		zap.Int64("api_key_id", apiKey.ID),
 		zap.Any("group_id", apiKey.GroupID),
@@ -101,6 +109,11 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 	maxResults = normalizeGrokXSearchMaxResults(maxResults)
 
 	requestedModel := xai.DefaultTextModel
+	if apiKey.Group.ModelAllowlistEnabled() && !apiKey.Group.ModelAllowlist.Allows(requestedModel) {
+		ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+		h.errorResponse(c, http.StatusNotFound, "model_not_found", "Search model is not enabled in this group")
+		return
+	}
 	setOpsRequestContext(c, requestedModel, false)
 	setOpsEndpointContext(c, "", int16(domain.RequestTypeSync))
 	pricingCtx, pricingAt := h.gatewayService.WithOpenAIRequestPricingContext(c.Request.Context(), apiKey.GroupID)
@@ -111,9 +124,14 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 		return
 	}
 
-	searchBody, err := buildGrokXSearchResponsesBody(req, requestedModel, maxResults)
+	var searchBody []byte
+	if tool == "web_search" {
+		searchBody, err = buildGrokWebSearchResponsesBody(query, requestedModel, maxResults)
+	} else {
+		searchBody, err = buildGrokXSearchResponsesBody(req, requestedModel, maxResults)
+	}
 	if err != nil {
-		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to build x_search request")
+		h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to build "+tool+" request")
 		return
 	}
 	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, requestedModel)
@@ -150,7 +168,7 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 	}
 	defer inflightRelease()
 
-	requestID := "x_search:" + uuid.NewString()
+	requestID := tool + ":" + uuid.NewString()
 	sessionHash := h.gatewayService.GenerateSessionHashWithFallbackForRequest(c, apiKey.GroupID, forwardBody, requestID)
 	defer h.gatewayService.ReleaseOpenAIContentSessionRequest(c.Request.Context(), apiKey.GroupID, sessionHash)
 	routingStart := time.Now()
@@ -176,7 +194,7 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 				return
 			}
 			if len(failedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestedModel, requestedModel, domain.PlatformGrok)
+				cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, apiKey, requestedModel, requestedModel, domain.PlatformGrok, err)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}
@@ -225,7 +243,7 @@ func (h *OpenAIGatewayHandler) XSearch(c *gin.Context) {
 			return
 		}
 		if forwardResult == nil || forwardResult.Result == nil {
-			h.errorResponse(c, http.StatusBadGateway, "upstream_error", "X Search returned no result")
+			h.errorResponse(c, http.StatusBadGateway, "upstream_error", tool+" returned no result")
 			return
 		}
 

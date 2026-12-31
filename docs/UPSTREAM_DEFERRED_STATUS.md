@@ -135,3 +135,5 @@ DeepSeek 原实现对每条 assistant 消息在完整请求上执行一次 JSON 
 2026-12-27 冻结 `c14f577e87..efc24fdc0b`，56 个提交、21 个合并 PR 和一次版本更新。见[审查与升级记录](reviews/upstream-sync-20261227/README.md)及[逐项台账](reviews/upstream-sync-20261227/UPSTREAM_PRS.json)。复用迁移 391 的 8K 用量约束及已有签名、缓存和可靠结算。#8309 的依赖只按本次范围重开。下一批从 `efc24fdc0b` 继续，按首父净补丁摘要与重开条件复用决定。
 
 2026-12-29 冻结 `efc24fdc0b..920c2868da`，4 个提交，首父链包括 #9764 和一次赞助更新。见[审查与升级记录](reviews/upstream-sync-20261229/README.md)及[逐项台账](reviews/upstream-sync-20261229/UPSTREAM_PRS.json)。OpenAI 账号测试复用本地目录和 OAuth 图片选项，补齐透传发送模型名和手动输入。下一批从 `920c2868da` 继续。
+
+2026-12-31 冻结 `920c2868da..73c6954c49`，42 个提交、18 个首父 PR、一次赞助更新和一次版本更新。见[审查和同库回退](reviews/upstream-sync-20261231/README.md)及[逐项台账](reviews/upstream-sync-20261231/UPSTREAM_PRS.json)。仅按新依赖重开 #7308、#9573、#9725、#5925 的相关部分。旧补丁及独立能力状态保持原值。下次从 `73c6954c49` 开始，按 PR、首父净补丁摘要和明确重开条件复用本轮决定。

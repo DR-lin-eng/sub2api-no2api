@@ -172,6 +172,9 @@ func (s *GeminiCachedContentService) Create(ctx context.Context, in GeminiCached
 	attempts := 0
 	for i := 0; i < domain.GeminiCachedContentCreateMaxSelection && attempts < domain.GeminiCachedContentCreateMaxAttempts; i++ {
 		selection, selErr := s.gateway.SelectAccountForCachedContent(ctx, apiKey.GroupID, "", in.RoutedModel, excluded, "", 0)
+		if attempts == 0 && errors.Is(selErr, domain.ErrChannelModelRestricted) {
+			return nil, nil, selErr
+		}
 		if selErr != nil || selection == nil || selection.Account == nil {
 			break
 		}

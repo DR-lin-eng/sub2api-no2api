@@ -96,7 +96,7 @@ func (r *ContentModerationTestRepo) CountFlaggedByUserSince(ctx context.Context,
 		if log.UserID == nil || *log.UserID != userID || !log.Flagged || log.Action == domain.ContentModerationActionHashBlock {
 			continue
 		}
-		if log.Action == domain.ContentModerationActionImageSafety || log.Mode == domain.ContentModerationModeCyberLogOnly || log.Mode == domain.ContentModerationModeRiskControlLogOnly {
+		if log.HighestCategory == domain.ContentModerationInvalidPromptCategory || log.Action == domain.ContentModerationActionImageSafety || log.Mode == domain.ContentModerationModeCyberLogOnly || log.Mode == domain.ContentModerationModeRiskControlLogOnly {
 			continue
 		}
 		if excludeCyberPolicy && (log.Action == domain.ContentModerationActionCyberPolicy || log.Action == domain.ContentModerationActionClaudeSafeguard || log.Action == domain.ContentModerationActionOpenAISafety) {

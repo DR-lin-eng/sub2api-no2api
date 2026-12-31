@@ -164,3 +164,11 @@ func (e *UpstreamFailoverError) ShouldReportAccountScheduleFailure() bool {
 
 // ErrNoAvailableAccounts 表示没有可用的账号
 var ErrNoAvailableAccounts = errors.New("no available accounts")
+
+// ErrChannelModelRestricted is only returned for a confirmed configuration
+// denial. Callers that try another group can still match ErrNoAvailableAccounts.
+var ErrChannelModelRestricted = errors.New("channel pricing restriction")
+
+func ChannelModelRestrictedError(model string) error {
+	return fmt.Errorf("%w supporting model: %s (%w)", ErrNoAvailableAccounts, model, ErrChannelModelRestricted)
+}

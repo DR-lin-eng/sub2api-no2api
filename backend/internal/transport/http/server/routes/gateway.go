@@ -383,6 +383,7 @@ func RegisterGatewayRoutes(
 		}))
 		gateway.POST("/alpha/search", textBodyLimit, h.OpenAIGateway.AlphaSearch)
 		gateway.POST("/x_search", textBodyLimit, xSearchHandler)
+		registerGrokHTTPRoutes(gateway, h.OpenAIGateway, textBodyLimit)
 		gateway.GET("/responses", func(c *gin.Context) {
 			h.OpenAIGateway.ResponsesWebSocket(c)
 		})
@@ -485,6 +486,8 @@ func RegisterGatewayRoutes(
 	r.POST("/responses", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, responsesHandler)
 	r.POST("/responses/*subpath", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, guardResponsesSubpath(responsesHandler))
 	r.POST("/alpha/search", textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, h.OpenAIGateway.AlphaSearch)
+	grokRoot := r.Group("", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic)
+	registerGrokHTTPRoutes(grokRoot, h.OpenAIGateway, textBodyLimit)
 	r.POST("/x_search", textBodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, xSearchHandler)
 	r.GET("/responses", bodyLimit, clientRequestID, opsErrorLogger, endpointNorm, gin.HandlerFunc(apiKeyAuth), gatewayModelValidation, groupModelAllowlist, compositeTarget, requireGroupAnthropic, func(c *gin.Context) {
 		h.OpenAIGateway.ResponsesWebSocket(c)
@@ -860,4 +863,16 @@ func openAIOnlyCandidatePlatforms(candidates []string) []string {
 		}
 	}
 	return out
+}
+
+func registerGrokHTTPRoutes(group *gin.RouterGroup, gateway *handler.OpenAIGatewayHandler, textLimit gin.HandlerFunc) {
+	group.POST("/web_search", textLimit, gateway.GrokWebSearch)
+	group.POST("/tts", textLimit, gateway.GrokVoice)
+	group.POST("/stt", gateway.GrokVoice)
+	group.POST("/custom-voices", gateway.GrokVoice)
+	group.GET("/custom-voices", gateway.GrokVoice)
+	group.GET("/custom-voices/:voice_id", gateway.GrokVoice)
+	group.GET("/custom-voices/:voice_id/audio", gateway.GrokVoice)
+	group.PATCH("/custom-voices/:voice_id", textLimit, gateway.GrokVoice)
+	group.DELETE("/custom-voices/:voice_id", gateway.GrokVoice)
 }

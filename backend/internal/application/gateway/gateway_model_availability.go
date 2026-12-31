@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 )
 
@@ -17,6 +16,10 @@ import (
 // model_not_found from 503 service_unavailable.
 type ModelAvailabilityDiagnosis struct {
 	RecoveryRetryAt *time.Time
+	// Immutable, private to the diagnosis cache. Never retain full accounts.
+	cooldowns         []availabilityCooldown
+	cooldownBytes     int
+	channelRestricted bool
 	// HasAccountsInPool is true if the group has at least one persistently
 	// eligible account on the queried platform (or, for Anthropic/Gemini, on
 	// the platform plus mixed-scheduled Antigravity accounts).
@@ -26,7 +29,7 @@ type ModelAvailabilityDiagnosis struct {
 	HasModelSupport             bool
 	HasRetiredSubscriptionModel bool
 	// AllModelSupportingAccountsRateLimited is true when every account that
-	// could serve the requested model is currently blocked by a global upstream
+	// could serve the requested model is currently blocked by an account or model
 	// rate-limit cooldown.
 	AllModelSupportingAccountsRateLimited bool
 	// RateLimitResetAt is the earliest reset time among model-supporting
@@ -107,7 +110,7 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 	if queryGroupID != nil {
 		key.groupID = *queryGroupID
 	}
-	return s.modelAvailabilityDiagCache.getOrLoad(key, func() (ModelAvailabilityDiagnosis, bool) {
+	diag := s.modelAvailabilityDiagCache.getOrLoad(key, func() (ModelAvailabilityDiagnosis, bool) {
 		accounts, err := s.accountRepo.ListModelAvailabilityCandidates(ctx, queryGroupID, platforms, includeGrouped)
 		if err != nil {
 			// Conservative fallback: pretend everything is fine so the caller
@@ -117,22 +120,18 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 		}
 
 		diag := ModelAvailabilityDiagnosis{}
-		supports := func(a *domain.Account) bool {
-			if useMixed && a.Platform == domain.PlatformAntigravity && !a.IsMixedSchedulingEnabled() {
-				return false
-			}
-			return routing.CompositeSchedulingModelClaimAllowed(ctx, a, requestedModel) && s.isModelSupportedByAccountWithContext(ctx, a, requestedModel)
-		}
+		now := time.Now()
 		for i := range accounts {
-			if useMixed && accounts[i].Platform == domain.PlatformAntigravity && !accounts[i].IsMixedSchedulingEnabled() {
+			a := &accounts[i]
+			if useMixed && a.Platform == domain.PlatformAntigravity && !a.IsMixedSchedulingEnabled() {
 				continue
 			}
 			diag.HasAccountsInPool = true
-			if supports(&accounts[i]) {
-				diag.HasModelSupport = true
+			if s.isModelSupportedByAccountWithContext(ctx, a, requestedModel) {
+				diag.addCooldown(persistedCooldown(ctx, a, requestedModel, now))
 			}
 		}
-		diag.RecoveryRetryAt = modelAvailabilityRecoveryAt(ctx, accounts, requestedModel, supports)
 		return diag, true
 	})
+	return diag.resolveCooldown(time.Now(), nil)
 }
