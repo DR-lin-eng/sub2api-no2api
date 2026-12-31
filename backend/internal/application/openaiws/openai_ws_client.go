@@ -493,6 +493,23 @@ func (c *coderOpenAIWSClientConn) UpstreamPingCount() int64 {
 	return c.upstreamPings.Load()
 }
 
+// openAIWSWriteContext stands in for the request context during one write:
+// coder/websocket keeps a write's context on the connection until the next write.
+type openAIWSWriteContext struct {
+	request atomic.Pointer[context.Context]
+}
+
+var idleWriteContext = context.Background()
+
+func (c *openAIWSWriteContext) release() {
+	c.request.Store(&idleWriteContext)
+}
+
+func (c *openAIWSWriteContext) Deadline() (time.Time, bool) { return (*c.request.Load()).Deadline() }
+func (c *openAIWSWriteContext) Done() <-chan struct{}       { return (*c.request.Load()).Done() }
+func (c *openAIWSWriteContext) Err() error                  { return (*c.request.Load()).Err() }
+func (c *openAIWSWriteContext) Value(key any) any           { return (*c.request.Load()).Value(key) }
+
 func (c *coderOpenAIWSClientConn) WriteJSON(ctx context.Context, value any) error {
 	if c == nil || c.conn == nil {
 		return ErrOpenAIWSConnClosed
@@ -500,7 +517,10 @@ func (c *coderOpenAIWSClientConn) WriteJSON(ctx context.Context, value any) erro
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return wsjson.Write(ctx, c.conn, value)
+	writeCtx := &openAIWSWriteContext{}
+	writeCtx.request.Store(&ctx)
+	defer writeCtx.release()
+	return wsjson.Write(writeCtx, c.conn, value)
 }
 
 func (c *coderOpenAIWSClientConn) ReadMessage(ctx context.Context) ([]byte, error) {
@@ -544,7 +564,10 @@ func (c *coderOpenAIWSClientConn) WriteFrame(ctx context.Context, msgType coderw
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	return c.conn.Write(ctx, msgType, payload)
+	writeCtx := &openAIWSWriteContext{}
+	writeCtx.request.Store(&ctx)
+	defer writeCtx.release()
+	return c.conn.Write(writeCtx, msgType, payload)
 }
 
 func (c *coderOpenAIWSClientConn) Ping(ctx context.Context) error {

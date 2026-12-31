@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strings"
-	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/accounttransport"
@@ -21,54 +23,14 @@ import (
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/apicompat"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ip"
 	middleware2 "github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
 
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
 	"go.uber.org/zap"
 )
-
-type openAIWSTurnPricing struct {
-	mu sync.Mutex
-	at time.Time
-}
-
-func openAIWSAttemptUsageContext(parent context.Context) context.Context {
-	if parent == nil {
-		parent = context.Background()
-	}
-	// Relay turn numbers restart on account failover. Give every upstream proxy
-	// attempt its own namespace so completed turns cannot collide after a retry.
-	return context.WithValue(parent, ctxkey.UsageBillingRequestID, uuid.NewString())
-}
-
-func openAIWSTurnUsageContext(parent context.Context, turn int) context.Context {
-	if parent == nil {
-		parent = context.Background()
-	}
-	requestID, _ := parent.Value(ctxkey.UsageBillingRequestID).(string)
-	if strings.TrimSpace(requestID) == "" {
-		requestID = uuid.NewString()
-	}
-	// The turn number is assigned by the relay, never taken from client frames.
-	return context.WithValue(parent, ctxkey.UsageBillingRequestID, fmt.Sprintf("%s:turn:%d", requestID, turn))
-}
-
-func (p *openAIWSTurnPricing) freeze(at time.Time) {
-	p.mu.Lock()
-	p.at = at
-	p.mu.Unlock()
-}
-
-func (p *openAIWSTurnPricing) current() time.Time {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	return p.at
-}
 
 // openAIWSUserSlotWait bounds how long a WebSocket turn waits for a user slot.
 // It stays well below the default Codex stream idle timeout of five minutes.
@@ -197,6 +159,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			return
 		}
 		closeStatus, closeReason := summarizeWSCloseErrorForLog(err)
+		if isOpenAIWSClientEarlyDisconnect(err) {
+			reqLog.Debug("openai.websocket_client_closed_before_first_message", zap.String("close_status", closeStatus), zap.Error(err))
+			if coderws.CloseStatus(err) == coderws.StatusNormalClosure {
+				closeOpenAIClientWS(wsConn, coderws.StatusNormalClosure, "")
+			}
+			return
+		}
 		reqLog.Warn("openai.websocket_read_first_message_failed",
 			zap.Error(err),
 			zap.String("client_ip", clientIP),
@@ -494,8 +463,9 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			}
 			return ensureUserSlotHeld()
 		}
-		if !failoverErr.ShouldRetryNextAccount() {
-			closeOpenAIWSFailoverExhausted(wsConn, failoverErr)
+		// Only a full replay prepared below may clear the response owner.
+		if !failoverErr.ShouldRetryNextAccount() || (previousResponseID != "" && requestPlatform == domain.PlatformOpenAI) {
+			closeOpenAIWSFailoverExhausted(c, wsConn, failoverErr)
 			return false
 		}
 		if ctx.Err() != nil {
@@ -508,12 +478,12 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		addFailedAccountID(&failedAccountIDs, account.ID)
 		lastFailoverErr = failoverErr
 		if switchCount >= maxAccountSwitches {
-			closeOpenAIWSFailoverExhausted(wsConn, failoverErr)
+			closeOpenAIWSFailoverExhausted(c, wsConn, failoverErr)
 			return false
 		}
 		switchCount++
 		if !failoverErr.IsOpenAIOAuthGatewayRateLimit() && h.gatewayService.ShouldStopOpenAIOAuth429Failover(account, failoverErr, switchCount, &oauth429FailoverState) {
-			closeOpenAIWSFailoverExhausted(wsConn, failoverErr)
+			closeOpenAIWSFailoverExhausted(c, wsConn, failoverErr)
 			return false
 		}
 		reqLog.Warn("openai.websocket_upstream_failover_switching",
@@ -574,7 +544,13 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				return
 			}
 			if lastFailoverErr != nil {
-				closeOpenAIWSFailoverExhausted(wsConn, lastFailoverErr)
+				closeOpenAIWSFailoverExhausted(c, wsConn, lastFailoverErr)
+			} else if poolDenials.last.QuotaErr != nil {
+				closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "billing check failed")
+			} else if errors.Is(err, domain.ErrChannelModelRestricted) || poolDenials.terminal(ctx, err, nil) {
+				cls := classifyChannelRestriction(c, attemptModel)
+				ops.MarkOpsStreamError(c, cls.ErrType, cls.Message, cls.Status)
+				closeOpenAIClientWS(wsConn, coderws.StatusPolicyViolation, "model is not enabled in this channel (channel pricing restriction)")
 			} else {
 				closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "no available account")
 			}
@@ -582,7 +558,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 		}
 		if selection == nil || selection.Account == nil {
 			if lastFailoverErr != nil {
-				closeOpenAIWSFailoverExhausted(wsConn, lastFailoverErr)
+				closeOpenAIWSFailoverExhausted(c, wsConn, lastFailoverErr)
 			} else {
 				closeOpenAIClientWS(wsConn, coderws.StatusTryAgainLater, "no available account")
 			}
@@ -595,6 +571,10 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 			if selection.ReleaseFunc != nil {
 				selection.ReleaseFunc()
 				selection.ReleaseFunc = nil
+			}
+			if lastFailoverErr != nil {
+				closeOpenAIWSFailoverExhausted(c, wsConn, lastFailoverErr)
+				return
 			}
 			reqLog.Warn("openai.websocket_previous_response_not_found",
 				zap.Int64("account_id", account.ID),
@@ -1060,7 +1040,7 @@ func (h *OpenAIGatewayHandler) ResponsesWebSocket(c *gin.Context) {
 				retryPayload, retryCurrentTurn := openaiws.OpenAIWSCurrentTurnRetryPayload(err)
 				nextAttemptMessage, retrySafe := openAIWSNextAttemptMessage(wsAttemptMessage, retryPayload, retryCurrentTurn)
 				if !retrySafe {
-					closeOpenAIWSFailoverExhausted(wsConn, failoverErr)
+					closeOpenAIWSFailoverExhausted(c, wsConn, failoverErr)
 					return
 				}
 				wsAttemptMessage = nextAttemptMessage
@@ -1176,4 +1156,28 @@ func (h *OpenAIGatewayHandler) compositeWSModelSwitchAllowed(ctx context.Context
 	}
 	decision, err := h.compositeResolver.Resolve(ctx, apiKey.Group.ID, model, routing.CompositeRouteEndpointResponses)
 	return err == nil && decision.Matched && decision.TargetPlatform == target && strings.TrimSpace(decision.UpstreamModel) == model
+}
+
+// isOpenAIWSClientEarlyDisconnect reports whether ReadOpenAIWSClientMessage
+// ended because the client closed/dropped the socket or canceled the request
+// before sending the first frame (as opposed to the server's read timeout or a
+// frame/size protocol violation).
+func isOpenAIWSClientEarlyDisconnect(err error) bool {
+	if err == nil || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	if errors.Is(err, context.Canceled) ||
+		errors.Is(err, io.EOF) ||
+		errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, net.ErrClosed) ||
+		errors.Is(err, syscall.ECONNRESET) ||
+		errors.Is(err, syscall.EPIPE) {
+		return true
+	}
+	switch coderws.CloseStatus(err) {
+	case coderws.StatusNormalClosure, coderws.StatusGoingAway, coderws.StatusNoStatusRcvd, coderws.StatusAbnormalClosure:
+		return true
+	default:
+		return false
+	}
 }

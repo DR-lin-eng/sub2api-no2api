@@ -146,3 +146,16 @@ func (s *BillingService) CalculateWebSearchCost(callCount int, groupPrice *float
 		BillingMode: string(domain.BillingModePerRequest),
 	}
 }
+
+// GrokVoiceUnitPrice is the REST price in USD per million Unicode
+// characters (tts) or per hour of audio (stt). Explicit prices take priority.
+// https://docs.grok.com/developers/pricing#voice-pricing
+func GrokVoiceUnitPrice(model string) float64 {
+	switch model {
+	case "tts":
+		return 15
+	case "stt":
+		return 0.10
+	}
+	return 0
+}

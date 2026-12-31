@@ -733,7 +733,7 @@ func (s *OpenAIGatewayService) handleAnthropicErrorResponse(
 	account *domain.Account,
 	requestedModel ...string,
 ) (*domain.OpenAIForwardResult, error) {
-	return s.handleCompatErrorResponse(resp, c, account, writeAnthropicError, requestedModel...)
+	return s.handleCompatErrorResponseWithCode(resp, c, account, writeAnthropicError, writeAnthropicErrorWithCode, requestedModel...)
 }
 
 // handleAnthropicCompactStreamingResponse keeps compact turns buffered until
@@ -3077,18 +3077,19 @@ func (d *openAIMessagesStreamDiagnostic) ZapFields() []zap.Field {
 
 // writeAnthropicError writes an error response in Anthropic Messages API format.
 func writeAnthropicError(c *gin.Context, statusCode int, errType, message string) {
+	writeAnthropicErrorWithCode(c, statusCode, errType, message, "")
+}
+func writeAnthropicErrorWithCode(c *gin.Context, statusCode int, errType, message, code string) {
 	if gatewayprotocol.SSEStarted(c) {
 		ops.MarkResponseCommitted(c)
 		writeGatewayErrorResponse(c, statusCode, errType, message)
 		return
 	}
-	c.JSON(statusCode, gin.H{
-		"type": "error",
-		"error": gin.H{
-			"type":    errType,
-			"message": message,
-		},
-	})
+	detail := gin.H{"type": errType, "message": message}
+	if code != "" {
+		detail["code"] = code
+	}
+	c.JSON(statusCode, gin.H{"type": "error", "error": detail})
 }
 
 // buildAnthropicStreamErrorSSE builds one Anthropic SSE `error` event so a

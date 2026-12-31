@@ -41,6 +41,7 @@ type OpsRepository interface {
 
 	// Alerts (rules + events)
 	ListAlertRules(ctx context.Context) ([]*domain.OpsAlertRule, error)
+	GetAlertRuleFilters(ctx context.Context, id int64) (map[string]any, error)
 	CreateAlertRule(ctx context.Context, input *domain.OpsAlertRule) (*domain.OpsAlertRule, error)
 	UpdateAlertRule(ctx context.Context, input *domain.OpsAlertRule) (*domain.OpsAlertRule, error)
 	DeleteAlertRule(ctx context.Context, id int64) error

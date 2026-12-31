@@ -100,6 +100,13 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		return
 	}
 	reqModel := modelResult.String()
+	// Composite dispatch has already selected its final public alias.
+	if apiKey.Group == nil || apiKey.Group.Platform != domain.PlatformComposite {
+		if normalized := domain.NormalizeClaudeCodeLongContextModel(reqModel); normalized != reqModel && strings.TrimSpace(normalized) != "" {
+			reqModel = normalized
+			body = h.gatewayService.ReplaceModelInBody(body, reqModel)
+		}
+	}
 	ensureCompositeTargetPlatform(c, apiKey, reqModel)
 	if !openAICompatibleTextTargetAllowed(c, apiKey, reqModel) {
 		h.anthropicErrorResponse(c, http.StatusBadRequest, "invalid_request_error", "Model is not supported by this OpenAI-compatible endpoint for composite groups")
@@ -217,7 +224,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			requestPlatform,
 		)
 		if err != nil {
-			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+			if poolDenials.terminal(c.Request.Context(), err, lastFailoverErr) {
 				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, func(c *gin.Context, status int, code, message string) {
 					h.anthropicStreamingAwareError(c, status, code, message, streamStarted)
 				})
@@ -235,9 +242,9 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 				h.anthropicStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later", streamStarted)
 				return
 			}
-			if len(failedAccountIDs) == 0 {
+			if len(failedAccountIDs) == 0 || (poolDenials.last.ChannelRestricted && lastFailoverErr == nil) {
 				if err != nil {
-					cls := classifyOpenAICompatibleNoAccountErrorFromGin(c, h.gatewayService, apiKey, currentRoutingModel, reqModel)
+					cls := classifySelectionError(c, poolDenials.context(c.Request.Context()), h.gatewayService, apiKey, currentRoutingModel, reqModel, openAICompatibleRequestPlatform(c.Request.Context(), apiKey), err)
 					cls = customizeCompositeNoAccountResponse(c, apiKey, err, cls)
 					if !cls.ModelNotFound {
 						markOpsRoutingCapacityLimitedIfNoAvailable(c, err)

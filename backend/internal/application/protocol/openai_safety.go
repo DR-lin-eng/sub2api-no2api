@@ -120,6 +120,45 @@ var openAISafetyRefusalMessageMarkers = []string{
 	"safeguards flagged this",
 }
 
+var openAISafetyInvalidPromptMessageMarkers = []string{
+	"flagged as potentially violating",
+	"usage policy violation",
+	"violating our usage policies",
+	"violates our usage policies",
+	"violate our usage policies",
+	"limited access to this content for safety reasons",
+	"flagged by our safety system",
+	"blocked by our safety system",
+	"rejected by our safety system",
+	"prompt was flagged",
+	"request was flagged",
+	"content policy",
+	"safety policy",
+}
+
+func isOpenAIInvalidPromptSafetyMessage(lowerMsg string) bool {
+	if lowerMsg == "" {
+		return false
+	}
+	for _, marker := range openAISafetyRefusalMessageMarkers {
+		if strings.Contains(lowerMsg, marker) {
+			return true
+		}
+	}
+	for _, marker := range openAISafetyInvalidPromptMessageMarkers {
+		if strings.Contains(lowerMsg, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+func isOpenAIInvalidPromptMessageFallback(lowerMsg string) bool {
+	return strings.HasPrefix(lowerMsg, "invalid prompt:") ||
+		strings.Contains(lowerMsg, "flagged as potentially violating") ||
+		strings.Contains(lowerMsg, "limited access to this content for safety reasons")
+}
+
 // IsOpenAIRefusalStreamEvent reports whether a Responses SSE/WS event may carry
 // a structured model refusal item/part so callers can invoke safety detection
 // without scanning ordinary token delta frames.
@@ -378,7 +417,9 @@ func DetectOpenAIUpstreamSafetyRefusal(statusCode int, payload []byte) (hit bool
 	}
 
 	// 4. HTTP 400/403 or SSE/WS response.failed / error frames.
-	isErrorFrame := eventType == "response.failed" || eventType == "error" || gjson.GetBytes(payload, "error").Exists()
+	root := jsonview.ParseRaw(payload)
+	topErr, respErr := root.Get("error"), root.Get("response.error")
+	isErrorFrame := eventType == "response.failed" || eventType == "error" || topErr.Type != gjson.Null || respErr.Type != gjson.Null
 	isEligibleStatus := statusCode == http.StatusBadRequest ||
 		statusCode == http.StatusForbidden ||
 		(statusCode == http.StatusOK && isErrorFrame)
@@ -386,17 +427,20 @@ func DetectOpenAIUpstreamSafetyRefusal(statusCode int, payload []byte) (hit bool
 		return false, "", "", "", ""
 	}
 
+	var topCode, topParam string
+	if eventType == "error" || (statusCode != http.StatusOK && !topErr.IsObject()) {
+		topCode = strings.TrimSpace(root.Get("code").String())
+		topParam = strings.TrimSpace(root.Get("param").String())
+	}
 	rawType := cmp.Or(
-		strings.TrimSpace(gjson.GetBytes(payload, "error.type").String()),
-		strings.TrimSpace(gjson.GetBytes(payload, "response.error.type").String()),
+		strings.TrimSpace(topErr.Get("type").String()),
+		strings.TrimSpace(respErr.Get("type").String()),
 	)
 	rawCode := cmp.Or(
-		strings.TrimSpace(gjson.GetBytes(payload, "error.code").String()),
-		strings.TrimSpace(gjson.GetBytes(payload, "response.error.code").String()),
+		strings.TrimSpace(topErr.Get("code").String()), strings.TrimSpace(respErr.Get("code").String()), topCode,
 	)
 	rawParam := cmp.Or(
-		strings.TrimSpace(gjson.GetBytes(payload, "error.param").String()),
-		strings.TrimSpace(gjson.GetBytes(payload, "response.error.param").String()),
+		strings.TrimSpace(topErr.Get("param").String()), strings.TrimSpace(respErr.Get("param").String()), topParam,
 	)
 	msg := upstreamSafetyMessage(payload)
 
@@ -413,8 +457,6 @@ func DetectOpenAIUpstreamSafetyRefusal(statusCode int, payload []byte) (hit bool
 	case isImageSafetyFinishReason(lowerCode) || (lowerType == "image_generation_user_error" &&
 		(lowerCode == "moderation_blocked" || lowerCode == "content_policy_violation" || lowerCode == "content_filter")):
 		return true, rawType, rawCode, domain.ContentModerationActionImageSafety, msg
-	case lowerCode == "invalid_prompt" || lowerType == "invalid_prompt":
-		return true, rawType, cmp.Or(rawCode, "invalid_prompt"), domain.ContentModerationActionOpenAISafety + ":invalid_prompt", msg
 	case lowerCode == "moderation_blocked":
 		return true, rawType, rawCode, domain.ContentModerationActionOpenAISafety + ":moderation_blocked", msg
 	case lowerCode == "content_filter" || lowerCode == "contentfilter" || strings.Contains(lowerCode, "content_filter"):
@@ -433,6 +475,12 @@ func DetectOpenAIUpstreamSafetyRefusal(statusCode int, payload []byte) (hit bool
 	if rawParam != "" || isNonContentPolicyUpstreamError(lowerMsg) {
 		return false, "", "", "", ""
 	}
+	if lowerCode == "invalid_prompt" || lowerType == "invalid_prompt" {
+		if !isOpenAIInvalidPromptSafetyMessage(lowerMsg) {
+			return false, "", "", "", ""
+		}
+		return true, rawType, cmp.Or(rawCode, "invalid_prompt"), domain.ContentModerationInvalidPromptCategory, msg
+	}
 	if lowerType == "refusal" || lowerCode == "refusal" {
 		return true, rawType, "refusal", domain.ContentModerationActionOpenAISafety + ":refusal", msg
 	}
@@ -444,6 +492,9 @@ func DetectOpenAIUpstreamSafetyRefusal(statusCode int, payload []byte) (hit bool
 	}
 	if statusCode != http.StatusBadRequest && eventType != "response.failed" && eventType != "error" {
 		return false, "", "", "", ""
+	}
+	if isOpenAIInvalidPromptMessageFallback(lowerMsg) && isOpenAIInvalidPromptSafetyMessage(lowerMsg) {
+		return true, rawType, cmp.Or(rawCode, "invalid_prompt"), domain.ContentModerationInvalidPromptCategory, msg
 	}
 	for _, marker := range openAISafetyRefusalMessageMarkers {
 		if strings.Contains(lowerMsg, marker) {

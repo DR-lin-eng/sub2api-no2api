@@ -146,12 +146,12 @@ func (h *GatewayHandler) SystemOne(c *gin.Context) {
 				reqLog.Info("systemone.account_select_aborted_client_disconnected", zap.Error(err))
 				return
 			}
-			if denials.last.denied() {
+			if denials.terminal(selectionCtx, err, fs.LastFailoverErr) {
 				respondCompositePoolAttemptPolicyFailure(c, denials.last, h.errorResponse)
 				return
 			}
-			if len(fs.FailedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, model, model, effectiveAPIKeyPlatform(c, apiKey))
+			if len(fs.FailedAccountIDs) == 0 || (denials.last.ChannelRestricted && fs.LastFailoverErr == nil) {
+				cls := classifySelectionError(c, denials.context(selectionCtx), h.gatewayService, apiKey, model, model, effectiveAPIKeyPlatform(c, apiKey), err)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}

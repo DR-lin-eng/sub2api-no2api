@@ -138,7 +138,7 @@ func (p *OpenAITokenProvider) RefreshAfterUnauthorized(ctx context.Context, acco
 	cacheKey := domain.OpenAITokenCacheKey(account)
 	if p.tokenCache != nil {
 		if err := p.tokenCache.DeleteAccessToken(ctx, cacheKey); err != nil {
-			slog.Warn("openai_token_force_refresh_cache_delete_failed", "account_id", account.ID, "error", err)
+			slog.Log(ctx, openAITokenCacheErrorLevel(err), "openai_token_force_refresh_cache_delete_failed", "account_id", account.ID, "error", err)
 		}
 	}
 
@@ -254,7 +254,7 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 			}
 			account = owner
 		} else if err != nil {
-			slog.Warn("openai_token_cache_get_failed", "account_id", account.ID, "error", err)
+			slog.Log(ctx, openAITokenCacheErrorLevel(err), "openai_token_cache_get_failed", "account_id", account.ID, "error", err)
 		}
 	}
 
@@ -333,7 +333,7 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 		} else if lockErr != nil {
 			p.metrics.lockAcquireFailure.Add(1)
 			p.metrics.touchNow()
-			slog.Warn("openai_token_lock_failed", "account_id", account.ID, "error", lockErr)
+			slog.Log(ctx, openAITokenCacheErrorLevel(lockErr), "openai_token_lock_failed", "account_id", account.ID, "error", lockErr)
 		} else {
 			p.metrics.lockContention.Add(1)
 			p.metrics.touchNow()
@@ -404,7 +404,7 @@ func (p *OpenAITokenProvider) GetAccessToken(ctx context.Context, account *domai
 				}
 			}
 			if err := p.tokenCache.SetAccessToken(ctx, cacheKey, accessToken, ttl); err != nil {
-				slog.Warn("openai_token_cache_set_failed", "account_id", account.ID, "error", err)
+				slog.Log(ctx, openAITokenCacheErrorLevel(err), "openai_token_cache_set_failed", "account_id", account.ID, "error", err)
 			}
 		}
 	}
@@ -450,7 +450,7 @@ func (p *OpenAITokenProvider) blockAccountScheduling(account *domain.Account, re
 func (p *OpenAITokenProvider) evictAccessToken(ctx context.Context, account *domain.Account) {
 	if p != nil && p.tokenCache != nil {
 		if err := p.tokenCache.DeleteAccessToken(ctx, domain.OpenAITokenCacheKey(account)); err != nil {
-			slog.Warn("openai_token_provider.cache_delete_failed", "account_id", account.ID, "error", err)
+			slog.Log(ctx, openAITokenCacheErrorLevel(err), "openai_token_provider.cache_delete_failed", "account_id", account.ID, "error", err)
 		}
 	}
 }
@@ -539,4 +539,11 @@ func (p *OpenAITokenProvider) CodexPersonalAccessTokenCredentials(ctx context.Co
 		credentials[key] = value
 	}
 	return NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, credentials), nil
+}
+
+func openAITokenCacheErrorLevel(err error) slog.Level {
+	if errors.Is(err, context.Canceled) {
+		return slog.LevelDebug
+	}
+	return slog.LevelWarn
 }

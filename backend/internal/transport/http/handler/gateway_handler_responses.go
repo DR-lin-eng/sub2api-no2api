@@ -256,7 +256,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		}
 		selection, err := h.gatewayService.SelectAccountWithLoadAwareness(sticky.SelectionContext(poolDenials.context(schedulingCtx)), schedulingGroupID, sessionHash, reqModel, fs.FailedAccountIDs, "", int64(0))
 		if err != nil {
-			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+			if poolDenials.terminal(c.Request.Context(), err, fs.LastFailoverErr) {
 				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, h.responsesErrorResponse)
 				return
 			}
@@ -265,9 +265,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 				h.responsesErrorResponse(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later")
 				return
 			}
-			if len(fs.FailedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, reqModel, reqModel, effectiveAPIKeyPlatform(c, apiKey))
-				if !cls.ModelNotFound {
+			if len(fs.FailedAccountIDs) == 0 || (poolDenials.last.ChannelRestricted && fs.LastFailoverErr == nil) {
+				cls := classifySelectionError(c, poolDenials.context(schedulingCtx), h.gatewayService, apiKey, reqModel, reqModel, effectiveAPIKeyPlatform(c, apiKey), err)
+				if !cls.ModelNotFound && cls.Status != http.StatusTooManyRequests {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 					cls.Message = "No available accounts: " + err.Error()
 				}

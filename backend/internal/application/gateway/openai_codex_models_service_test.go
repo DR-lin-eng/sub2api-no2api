@@ -495,6 +495,10 @@ func TestFetchCodexModelsManifestAPIKeyConvertsStandardOpenAIModelList(t *testin
 	}
 	require.Equal(t, codexModelsManifestBodyETag(manifest.Body), manifest.ETag)
 	require.Equal(t, `W/"openai-list"`, manifest.upstreamETag)
+	projected, err := ProjectCodexModelsManifestForAccount(manifest, newCodexModelsAPIKeyTestAccount("https://upstream.example/v1"), nil, "")
+	require.NoError(t, err)
+	require.Contains(t, string(projected.Body), `"base_instructions":`)
+	require.NotEqual(t, manifest.ETag, projected.ETag)
 }
 
 func TestAdjustAPIKeyCodexModelsManifest(t *testing.T) {
@@ -577,7 +581,7 @@ func TestConvertOpenAIModelListToCodexManifest(t *testing.T) {
 		{
 			name: "standard list",
 			body: `{"object":"list","data":[{"id":"m-1"},{"id":"m-2"}]}`,
-			want: `{"models":[{"slug":"m-1"},{"slug":"m-2"}]}`,
+			want: `{"models":[{"base_instructions":"You are Codex, a coding agent.","model_messages":{"instructions_template":"You are Codex, a coding agent."},"slug":"m-1"},{"base_instructions":"You are Codex, a coding agent.","model_messages":{"instructions_template":"You are Codex, a coding agent."},"slug":"m-2"}]}`,
 		},
 		{
 			name: "codex manifest unchanged",

@@ -107,7 +107,7 @@ func extractGrokSearchSources(body []byte, maxResults int) []websearch.SearchRes
 
 	output := gjson.GetBytes(body, "output")
 	output.ForEach(func(_, item gjson.Result) bool {
-		if item.Get("type").String() == "x_search_call" {
+		if kind := item.Get("type").String(); kind == "x_search_call" || kind == "web_search_call" {
 			item.Get("action.sources").ForEach(func(_, src gjson.Result) bool {
 				addSource(src.Get("url").String(), src.Get("title").String(), src.Get("snippet").String())
 				return true
@@ -232,4 +232,13 @@ func grokSearchTitleFromURL(rawURL string) string {
 		return rawURL
 	}
 	return strings.TrimPrefix(strings.ToLower(u.Host), "www.")
+}
+
+func buildGrokWebSearchResponsesBody(query, model string, maxResults int) ([]byte, error) {
+	prompt := fmt.Sprintf("Search the web. Return a JSON object with a results array of at most %d unique web_search sources. Each result must include url, title and snippet. Use only cited URLs.\n\n%s", normalizeGrokXSearchMaxResults(maxResults), query)
+	return json.Marshal(map[string]any{
+		"model": xai.ResolveGrokTextResponsesModelID(model), "input": prompt,
+		"tools": []map[string]string{{"type": "web_search"}}, "tool_choice": "required",
+		"include": []string{"web_search_call.action.sources"}, "store": false, "stream": false,
+	})
 }

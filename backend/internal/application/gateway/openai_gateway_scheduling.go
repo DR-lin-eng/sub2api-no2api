@@ -352,14 +352,18 @@ func prioritizeOpenAICompactAccounts(accounts []*domain.Account) []*domain.Accou
 }
 
 func (s *OpenAIGatewayService) InternalSelectAccountForModelWithExclusions(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, stickyAccountID int64, requiredCapability domain.OpenAIEndpointCapability, preferLowUpstreamRate bool) (*domain.Account, error) {
-	account, _, sticky, err := s.selectAccountForModelWithExclusionsAndStreamHealth(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability, preferLowUpstreamRate)
+	account, _, sticky, err := s.selectAccountForModelWithExclusionsAndStreamHealth(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability, preferLowUpstreamRate, "", "")
 	if err == nil && !sticky {
 		s.bindLegacyStickyCandidate(ctx, groupID, sessionHash, account, "", requiredCapability, "")
 	}
 	return account, err
 }
 
-func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsAndStreamHealth(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, stickyAccountID int64, requiredCapability domain.OpenAIEndpointCapability, preferLowUpstreamRate bool) (*domain.Account, bool, bool, error) {
+func (s *OpenAIGatewayService) legacyTransportAndImageAllowed(a *domain.Account, transport domain.OpenAIUpstreamTransport, image domain.OpenAIImagesCapability) bool {
+	return a != nil && a.SupportsOpenAIImageCapability(image) && s.IsOpenAIAccountTransportCompatible(a, transport)
+}
+
+func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsAndStreamHealth(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, stickyAccountID int64, requiredCapability domain.OpenAIEndpointCapability, preferLowUpstreamRate bool, requiredTransport domain.OpenAIUpstreamTransport, requiredImageCapability domain.OpenAIImagesCapability) (*domain.Account, bool, bool, error) {
 	if requiredCapability == domain.OpenAIEndpointCapabilityCodexVideoRead {
 		ctx = s.withOpenAIVideoSchedulingChannelContext(ctx, groupID)
 	}
@@ -368,16 +372,17 @@ func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsAndStreamHealt
 	ctx = scheduler.WithSchedulerCandidateExclusions(ctx, excludedIDs)
 	platform = scheduler.NormalizeOpenAICompatiblePlatform(platform)
 	ctx = s.WithOpenAISchedulerCandidateFilter(ctx, groupID, platform, requestedModel, requireCompact, requiredCapability)
+	ctx = s.withLegacyTransportAndImageFilter(ctx, requiredTransport, requiredImageCapability)
 	if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
 		slog.Warn("channel pricing restriction blocked request",
 			"group_id", gatewayprotocol.DerefGroupID(groupID),
 			"model", requestedModel)
-		return nil, false, false, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", domain.ErrNoAvailableAccounts, requestedModel)
+		return nil, false, false, domain.ChannelModelRestrictedError(requestedModel)
 	}
 
 	// 1. 尝试粘性会话命中
 	// Try sticky session hit
-	if account := s.tryStickySessionHit(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability); account != nil {
+	if account := s.tryStickySessionHit(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability, requiredTransport, requiredImageCapability); account != nil {
 		return account, accounttransport.IsOpenAIStreamScheduling(ctx), true, nil
 	}
 
@@ -389,10 +394,10 @@ func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsAndStreamHealt
 	}
 
 	// 3. 按 compact 能力、上游倍率、优先级、渠道 LRU 和账号 LRU 选择最佳账号
-	selected, compactBlocked, hasHealthyStreamAccount := s.selectBestAccount(ctx, groupID, platform, accounts, requestedModel, excludedIDs, requireCompact, requiredCapability, preferLowUpstreamRate)
+	selected, compactBlocked, hasHealthyStreamAccount := s.selectBestAccount(ctx, groupID, platform, accounts, requestedModel, excludedIDs, requireCompact, requiredCapability, preferLowUpstreamRate, requiredTransport, requiredImageCapability)
 
 	if selected == nil {
-		return nil, hasHealthyStreamAccount, false, scheduler.NoAvailableOpenAISelectionError(requestedModel, compactBlocked, "")
+		return nil, hasHealthyStreamAccount, false, s.channelSelectionError(ctx, groupID, requestedModel, platform, requireCompact, requiredCapability, requiredImageCapability, requiredTransport, scheduler.NoAvailableOpenAISelectionError(requestedModel, compactBlocked, ""))
 	}
 
 	hydrated, err := s.hydrateSelectedAccount(ctx, groupID, selected)
@@ -400,6 +405,9 @@ func (s *OpenAIGatewayService) selectAccountForModelWithExclusionsAndStreamHealt
 		return nil, hasHealthyStreamAccount, false, err
 	}
 
+	if !s.legacyTransportAndImageAllowed(hydrated, requiredTransport, requiredImageCapability) {
+		return nil, hasHealthyStreamAccount, false, domain.ErrNoAvailableAccounts
+	}
 	return hydrated, hasHealthyStreamAccount, false, nil
 }
 
@@ -417,7 +425,7 @@ func (s *OpenAIGatewayService) bindLegacyStickyCandidate(ctx context.Context, gr
 //
 // tryStickySessionHit attempts to get account from sticky session.
 // Returns account if hit and usable; clears session and returns nil if account is unavailable.
-func (s *OpenAIGatewayService) tryStickySessionHit(ctx context.Context, groupID *int64, platform string, sessionHash, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, stickyAccountID int64, requiredCapability domain.OpenAIEndpointCapability) *domain.Account {
+func (s *OpenAIGatewayService) tryStickySessionHit(ctx context.Context, groupID *int64, platform string, sessionHash, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, stickyAccountID int64, requiredCapability domain.OpenAIEndpointCapability, requiredTransport domain.OpenAIUpstreamTransport, requiredImageCapability domain.OpenAIImagesCapability) *domain.Account {
 	if sessionHash == "" {
 		return nil
 	}
@@ -479,6 +487,9 @@ func (s *OpenAIGatewayService) tryStickySessionHit(ctx context.Context, groupID 
 		return nil
 	}
 
+	if !s.legacyTransportAndImageAllowed(account, requiredTransport, requiredImageCapability) {
+		return nil
+	}
 	// 刷新会话 TTL 并返回账号
 	// Refresh session TTL and return account
 	_ = s.RefreshStickySessionTTL(ctx, groupID, sessionHash, appsettings.OpenaiStickySessionTTL)
@@ -493,7 +504,7 @@ func (s *OpenAIGatewayService) tryStickySessionHit(ctx context.Context, groupID 
 // Returns nil if no available account. The second return reports whether at
 // least one candidate was filtered out solely because it lacks compact support
 // (only meaningful when requireCompact=true).
-func (s *OpenAIGatewayService) selectBestAccount(ctx context.Context, groupID *int64, platform string, accounts []domain.Account, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, requiredCapability domain.OpenAIEndpointCapability, preferLowUpstreamRate bool) (*domain.Account, bool, bool) {
+func (s *OpenAIGatewayService) selectBestAccount(ctx context.Context, groupID *int64, platform string, accounts []domain.Account, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, requiredCapability domain.OpenAIEndpointCapability, preferLowUpstreamRate bool, requiredTransport domain.OpenAIUpstreamTransport, requiredImageCapability domain.OpenAIImagesCapability) (*domain.Account, bool, bool) {
 	platform = scheduler.NormalizeOpenAICompatiblePlatform(platform)
 	eligible := make([]*domain.Account, 0, len(accounts))
 	bestCompactTier := -1
@@ -510,11 +521,11 @@ func (s *OpenAIGatewayService) selectBestAccount(ctx context.Context, groupID *i
 		}
 
 		fresh := s.ResolveFreshSchedulableOpenAIAccount(ctx, acc, platform, requestedModel, false, requiredCapability)
-		if fresh == nil {
+		if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 			continue
 		}
 		fresh = s.RecheckSelectedOpenAIAccountFromDB(ctx, fresh, groupID, platform, requestedModel, false, requiredCapability)
-		if fresh == nil {
+		if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 			continue
 		}
 		if needsUpstreamCheck && s.IsUpstreamModelRestrictedByChannel(ctx, *groupID, fresh, requestedModel, requireCompact) {
@@ -618,7 +629,11 @@ func (s *OpenAIGatewayService) SelectAccountWithLoadAwareness(ctx context.Contex
 			return selection, nil
 		}
 		if err != nil {
-			lastErr = err
+			// A usable fallback group may be temporarily busy. Only report a
+			// channel denial if every attempted group had that same outcome.
+			if i == 0 || !errors.Is(err, domain.ErrChannelModelRestricted) {
+				lastErr = err
+			}
 			if !errors.Is(err, domain.ErrNoAvailableAccounts) && !errors.Is(err, scheduler.ErrNoAvailableCompactAccounts) {
 				return nil, err
 			}
@@ -814,7 +829,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 		slog.Warn("channel pricing restriction blocked request",
 			"group_id", gatewayprotocol.DerefGroupID(groupID),
 			"model", requestedModel)
-		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", domain.ErrNoAvailableAccounts, requestedModel)
+		return nil, domain.ChannelModelRestrictedError(requestedModel)
 	}
 
 	cfg := s.SchedulingConfig()
@@ -879,7 +894,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 	ctx = scheduler.WithOpenAIImageSizeStickyAccount(ctx, stickyAccountID)
 
 	if s.concurrencyService == nil || !cfg.LoadBatchEnabled {
-		account, hasHealthyStreamAccount, sticky, err := s.selectAccountForModelWithExclusionsAndStreamHealth(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability, preferLowUpstreamRate)
+		account, hasHealthyStreamAccount, sticky, err := s.selectAccountForModelWithExclusionsAndStreamHealth(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability, preferLowUpstreamRate, requiredTransport, requiredImageCapability)
 		if err != nil {
 			return nil, err
 		}
@@ -891,7 +906,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 			// A concurrent request may have claimed the due recovery probe after
 			// selection. Re-select once so this request falls back to a healthy
 			// account instead of following the stale degraded ordering.
-			account, hasHealthyStreamAccount, sticky, err = s.selectAccountForModelWithExclusionsAndStreamHealth(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability, preferLowUpstreamRate)
+			account, hasHealthyStreamAccount, sticky, err = s.selectAccountForModelWithExclusionsAndStreamHealth(ctx, groupID, platform, sessionHash, requestedModel, excludedIDs, requireCompact, stickyAccountID, requiredCapability, preferLowUpstreamRate, requiredTransport, requiredImageCapability)
 			if err != nil {
 				return nil, err
 			}
@@ -933,12 +948,13 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 	}
 
 	ctx = s.WithOpenAISchedulerCandidateFilter(ctx, groupID, platform, requestedModel, requireCompact, requiredCapability)
+	ctx = s.withLegacyTransportAndImageFilter(ctx, requiredTransport, requiredImageCapability)
 	accounts, err := s.ListSchedulableAccounts(ctx, groupID, platform)
 	if err != nil {
 		return nil, err
 	}
 	if len(accounts) == 0 {
-		return nil, domain.ErrNoAvailableAccounts
+		return nil, s.channelSelectionError(ctx, groupID, requestedModel, platform, requireCompact, requiredCapability, requiredImageCapability, requiredTransport, domain.ErrNoAvailableAccounts)
 	}
 
 	isExcluded := func(accountID int64) bool {
@@ -963,7 +979,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 				if clearSticky {
 					_ = s.DeleteStickySessionAccountID(ctx, groupID, sessionHash)
 				}
-				if !clearSticky && IsOpenAICompatibleAccountEligibleForRequest(ctx, account, platform, requestedModel, false, requiredCapability) {
+				if !clearSticky && s.legacyTransportAndImageAllowed(account, requiredTransport, requiredImageCapability) && IsOpenAICompatibleAccountEligibleForRequest(ctx, account, platform, requestedModel, false, requiredCapability) {
 					account = s.RecheckSelectedOpenAIAccountFromDB(ctx, account, groupID, platform, requestedModel, requireCompact, requiredCapability)
 					if account == nil {
 						_ = s.DeleteStickySessionAccountID(ctx, groupID, sessionHash)
@@ -975,6 +991,8 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 						_ = s.DeleteStickySessionAccountID(ctx, groupID, sessionHash)
 					} else if !scheduler.ParentHealthyForShadow(account, s.parentAccountLookup(ctx)) {
 						_ = s.DeleteStickySessionAccountID(ctx, groupID, sessionHash)
+					} else if !s.legacyTransportAndImageAllowed(account, requiredTransport, requiredImageCapability) {
+						// The refreshed snapshot can have a different WS mode. Leave its HTTP binding intact.
 					} else if _, degraded := s.OpenAIStreamCandidateTier(account.ID, time.Now()); accounttransport.IsOpenAIStreamScheduling(ctx) && degraded {
 						// Let load balancing decide whether this degraded sticky account is
 						// due for a recovery probe or needed as the only fallback.
@@ -1033,7 +1051,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 		// Scheduler snapshots can be temporarily stale (bucket rebuild is throttled);
 		// re-check schedulability here so recently rate-limited/overloaded accounts
 		// are not selected again before the bucket is rebuilt.
-		if !IsOpenAICompatibleAccountEligibleForRequest(ctx, acc, platform, requestedModel, false, requiredCapability) {
+		if !s.legacyTransportAndImageAllowed(acc, requiredTransport, requiredImageCapability) || !IsOpenAICompatibleAccountEligibleForRequest(ctx, acc, platform, requestedModel, false, requiredCapability) {
 			continue
 		}
 		if !scheduler.ParentHealthyForShadow(acc, parentLookupL2) {
@@ -1050,7 +1068,7 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 	}
 
 	if len(candidates) == 0 {
-		return nil, domain.ErrNoAvailableAccounts
+		return nil, s.channelSelectionError(ctx, groupID, requestedModel, platform, requireCompact, requiredCapability, requiredImageCapability, requiredTransport, domain.ErrNoAvailableAccounts)
 	}
 	hasHealthyStreamAccount := s.hasHealthyOpenAIStreamAccount(ctx, candidates)
 	rateOrder := scheduler.OpenAILegacyUpstreamRateOrder{}
@@ -1146,11 +1164,11 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 
 		for _, item := range selectionOrder {
 			fresh := s.ResolveFreshSchedulableOpenAIAccount(ctx, item.account, platform, requestedModel, false, requiredCapability)
-			if fresh == nil {
+			if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 				continue
 			}
 			fresh = s.RecheckSelectedOpenAIAccountFromDB(ctx, fresh, groupID, platform, requestedModel, requireCompact, requiredCapability)
-			if fresh == nil {
+			if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 				continue
 			}
 			if needsUpstreamCheck && s.IsUpstreamModelRestrictedByChannel(ctx, *groupID, fresh, requestedModel, requireCompact) {
@@ -1193,11 +1211,11 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 		s.sortOpenAIStreamAccounts(ctx, ordered)
 		for _, acc := range ordered {
 			fresh := s.ResolveFreshSchedulableOpenAIAccount(ctx, acc, platform, requestedModel, false, requiredCapability)
-			if fresh == nil {
+			if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 				continue
 			}
 			fresh = s.RecheckSelectedOpenAIAccountFromDB(ctx, fresh, groupID, platform, requestedModel, requireCompact, requiredCapability)
-			if fresh == nil {
+			if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 				continue
 			}
 			if needsUpstreamCheck && s.IsUpstreamModelRestrictedByChannel(ctx, *groupID, fresh, requestedModel, requireCompact) {
@@ -1254,11 +1272,11 @@ func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Contex
 			continue
 		}
 		fresh := s.ResolveFreshSchedulableOpenAIAccount(ctx, acc, platform, requestedModel, false, requiredCapability)
-		if fresh == nil {
+		if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 			continue
 		}
 		fresh = s.RecheckSelectedOpenAIAccountFromDB(ctx, fresh, groupID, platform, requestedModel, requireCompact, requiredCapability)
-		if fresh == nil {
+		if !s.legacyTransportAndImageAllowed(fresh, requiredTransport, requiredImageCapability) {
 			continue
 		}
 		if needsUpstreamCheck && s.IsUpstreamModelRestrictedByChannel(ctx, *groupID, fresh, requestedModel, requireCompact) {
@@ -1514,4 +1532,11 @@ func (s *OpenAIGatewayService) SchedulingConfig() config.GatewaySchedulingConfig
 		LoadBatchEnabled:         true,
 		SlotCleanupInterval:      30 * time.Second,
 	}
+}
+
+func (s *OpenAIGatewayService) withLegacyTransportAndImageFilter(ctx context.Context, transport domain.OpenAIUpstreamTransport, image domain.OpenAIImagesCapability) context.Context {
+	if image == "" && (transport == "" || transport == domain.OpenAIUpstreamTransportHTTPSSE) {
+		return ctx
+	}
+	return scheduler.WithSchedulerCandidatePredicate(ctx, func(a *domain.Account) bool { return s.legacyTransportAndImageAllowed(a, transport, image) })
 }

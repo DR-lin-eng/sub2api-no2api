@@ -447,6 +447,9 @@ func (h *OpenAIGatewayHandler) applyOpenAIFailoverPassthroughRule(
 }
 
 func credentialFailoverClientResponse(failoverErr *domain.UpstreamFailoverError) (int, string) {
+	if failoverErr != nil && failoverErr.Reason == domain.OpenAIUpstreamAccessStateReason {
+		return http.StatusBadGateway, "Upstream access is temporarily unavailable, please retry later"
+	}
 	if failoverErr != nil && failoverErr.Reason == antigravityupstream.AntigravityCredentialRejectedReason {
 		return http.StatusBadGateway, antigravityupstream.AntigravityCredentialRejectedClientMessage
 	}
@@ -862,41 +865,44 @@ func openAIWSNextAttemptMessage(current, retryPayload []byte, retryCurrentTurn b
 	return append([]byte(nil), retryPayload...), true
 }
 
-func closeOpenAIWSFailoverExhausted(conn *coderws.Conn, failoverErr *domain.UpstreamFailoverError) {
-	if failoverErr == nil {
-		closeOpenAIClientWS(conn, coderws.StatusInternalError, "upstream websocket proxy failed")
-		return
+func closeOpenAIWSFailoverExhausted(c *gin.Context, conn *coderws.Conn, failoverErr *domain.UpstreamFailoverError) {
+	finish := func(status int, typ string, closeCode coderws.StatusCode, message string) {
+		ops.MarkOpsStreamError(c, typ, message, status)
+		closeOpenAIClientWS(conn, closeCode, message)
 	}
-	if failoverErr.Reason == gatewaycore.OpenAIWorkspaceIPDeniedReason {
-		closeOpenAIClientWS(conn, coderws.StatusPolicyViolation, gatewaycore.OpenAIWorkspaceIPDeniedMessage)
-		return
-	}
-	if failoverErr.Stage == domain.GatewayFailureStageAccountAuth {
-		_, message := credentialFailoverClientResponse(failoverErr)
-		closeOpenAIClientWS(conn, coderws.StatusTryAgainLater, message)
-		return
-	}
-	if failoverErr.IsOpenAIInvalidPromptPolicyError() {
-		closeOpenAIClientWS(conn, coderws.StatusPolicyViolation, gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage)
-		return
-	}
-	if failoverErr.IsOpenAIOAuthGatewayRateLimit() {
+	switch {
+	case failoverErr == nil:
+		finish(502, "upstream_error", coderws.StatusInternalError, "upstream websocket proxy failed")
+	case failoverErr.Reason == gatewaycore.OpenAIWorkspaceIPDeniedReason:
+		finish(403, "permission_error", coderws.StatusPolicyViolation, gatewaycore.OpenAIWorkspaceIPDeniedMessage)
+	case failoverErr.Stage == domain.GatewayFailureStageAccountAuth:
+		status, message := credentialFailoverClientResponse(failoverErr)
+		typ := "api_error"
+		if failoverErr.Reason == domain.OpenAIUpstreamAccessStateReason {
+			typ = "upstream_error"
+		}
+		finish(status, typ, coderws.StatusTryAgainLater, message)
+	case failoverErr.IsOpenAIInvalidPromptPolicyError():
+		finish(400, "invalid_request_error", coderws.StatusPolicyViolation, gatewayprotocol.OpenAIInvalidPromptPolicyClientMessage)
+	case failoverErr.IsOpenAIOAuthGatewayRateLimit():
 		message := strings.TrimSpace(failoverErr.ClientMessage)
 		if message == "" {
 			message = "OpenAI OAuth account request rate limit exceeded"
 		}
-		closeOpenAIClientWS(conn, coderws.StatusTryAgainLater, message)
-		return
-	}
-	switch failoverErr.StatusCode {
-	case http.StatusTooManyRequests:
-		closeOpenAIClientWS(conn, coderws.StatusTryAgainLater, "upstream rate limit exceeded, please retry later")
-	case 529, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
-		closeOpenAIClientWS(conn, coderws.StatusTryAgainLater, "upstream service temporarily unavailable")
-	case http.StatusUnauthorized, http.StatusForbidden:
-		closeOpenAIClientWS(conn, coderws.StatusPolicyViolation, "upstream websocket authentication failed")
+		finish(429, "rate_limit_error", coderws.StatusTryAgainLater, message)
 	default:
-		closeOpenAIClientWS(conn, coderws.StatusInternalError, "upstream websocket proxy failed")
+		switch failoverErr.StatusCode {
+		case http.StatusTooManyRequests:
+			finish(429, "rate_limit_error", coderws.StatusTryAgainLater, "upstream rate limit exceeded, please retry later")
+		case http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUpgradeRequired, http.StatusNotImplemented:
+			finish(502, "upstream_error", coderws.StatusInternalError, "upstream websocket handshake rejected")
+		case 520, 521, 522, 523, 524, 529, http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+			finish(failoverErr.StatusCode, "upstream_error", coderws.StatusTryAgainLater, "upstream service temporarily unavailable")
+		case http.StatusUnauthorized, http.StatusForbidden:
+			finish(failoverErr.StatusCode, "authentication_error", coderws.StatusPolicyViolation, "upstream websocket authentication failed")
+		default:
+			finish(502, "upstream_error", coderws.StatusInternalError, "upstream websocket proxy failed")
+		}
 	}
 }
 

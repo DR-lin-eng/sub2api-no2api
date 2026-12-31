@@ -33,6 +33,7 @@ const (
 	InflightEstimatePerRequest
 	// InflightEstimateVideo 视频生成：按秒 × 条数。
 	InflightEstimateVideo
+	InflightEstimateGrokVoice
 )
 
 // InflightEstimateRequest 是单请求估价输入。Model 为空表示非计量请求，不预留。
@@ -45,6 +46,7 @@ type InflightEstimateRequest struct {
 	Units int
 	// SearchCalls 是叠加的网页搜索次数（按分组 web_search_price_per_call 计）。
 	SearchCalls          int
+	VoiceUnits           float64
 	VideoResolution      string
 	VideoDurationSeconds int
 	Turns                int
@@ -186,6 +188,12 @@ func (d InflightEstimateDeps) estimateOne(ctx context.Context, apiKey *domain.AP
 	perRequestMode := resolved != nil && (resolved.Mode == domain.BillingModePerRequest || resolved.Mode == domain.BillingModeImage || resolved.Mode == domain.BillingModeVideo)
 	mediaRate := math.Max(textRate, imageRate)
 	switch req.Kind {
+	case InflightEstimateGrokVoice:
+		price := GrokVoiceUnitPrice(req.Model)
+		if resolved != nil && resolved.Mode == domain.BillingModePerRequest && (resolved.Source == PricingSourceGroup || resolved.Source == PricingSourceChannel) {
+			price = inflightMaxPerRequestPrice(resolved)
+		}
+		cost = price * req.VoiceUnits * textRate
 	case InflightEstimateImage:
 		if perRequestMode {
 			cost = inflightMaxPerRequestPrice(resolved) * float64(units) * imageRate

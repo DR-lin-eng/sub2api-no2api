@@ -3,6 +3,7 @@ package gateway
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -36,6 +37,7 @@ type openAIAccountModelTransientDecision struct {
 
 type openAIAccountModelTransientState struct {
 	mu         sync.Mutex
+	nonempty   atomic.Bool
 	entries    map[openAIAccountModelKey]openAIAccountModelTransientEntry
 	maxEntries int
 }
@@ -109,6 +111,9 @@ func (s *openAIAccountModelTransientState) recordFailure(accountID int64, model 
 		entry.blockUntil = time.Time{}
 	}
 	s.entries[key] = entry
+	if !exists && len(s.entries) == 1 {
+		s.nonempty.Store(true)
+	}
 	return openAIAccountModelTransientDecision{
 		FailureStreak: entry.failureStreak,
 		Cooldown:      cooldown,
@@ -150,6 +155,9 @@ func (s *openAIAccountModelTransientState) blockFor(accountID int64, model strin
 		entry.blockUntil = blockUntil
 	}
 	s.entries[key] = entry
+	if !exists && len(s.entries) == 1 {
+		s.nonempty.Store(true)
+	}
 	return openAIAccountModelTransientDecision{
 		FailureStreak: entry.failureStreak,
 		Cooldown:      entry.blockUntil.Sub(now),
@@ -163,7 +171,12 @@ func (s *openAIAccountModelTransientState) recordSuccess(accountID int64, model 
 		return
 	}
 	s.mu.Lock()
-	delete(s.entries, key)
+	if _, exists := s.entries[key]; exists {
+		delete(s.entries, key)
+		if len(s.entries) == 0 {
+			s.nonempty.Store(false)
+		}
+	}
 	s.mu.Unlock()
 }
 
@@ -184,6 +197,9 @@ func (s *openAIAccountModelTransientState) isBlocked(accountID int64, model stri
 	}
 	if !entry.lastFailure.IsZero() && now.Sub(entry.lastFailure) > openAIModelTransientStreakTTL {
 		delete(s.entries, key)
+		if len(s.entries) == 0 {
+			s.nonempty.Store(false)
+		}
 		return false
 	}
 	entry.lastTouched = now

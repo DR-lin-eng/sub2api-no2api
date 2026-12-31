@@ -4,11 +4,15 @@ package ops
 
 import (
 	"context"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/ports"
+	infraerrors "github.com/DR-lin-eng/sub2api-no2api/internal/shared/errors"
+
 	"github.com/stretchr/testify/require"
 )
 
@@ -251,4 +255,75 @@ func TestComputeRuleMetricNewIndicators(t *testing.T) {
 			require.InDelta(t, tt.wantValue, gotValue, 0.0001)
 		})
 	}
+}
+
+type silencedRuleRepo struct {
+	opsRepoMock
+	filters map[string]any
+	silence *domain.OpsAlertSilence
+	fired   int
+}
+
+func (r *silencedRuleRepo) ListAlertRules(context.Context) ([]*domain.OpsAlertRule, error) {
+	return []*domain.OpsAlertRule{{ID: 1, Enabled: true, MetricType: "cpu_usage_percent", Operator: ">", Threshold: 80, Filters: r.filters}}, nil
+}
+
+func (r *silencedRuleRepo) GetLatestSystemMetrics(context.Context, int) (*domain.OpsSystemMetricsSnapshot, error) {
+	return &domain.OpsSystemMetricsSnapshot{CPUUsagePercent: new(95.0)}, nil
+}
+
+func (r *silencedRuleRepo) CreateAlertSilence(_ context.Context, input *domain.OpsAlertSilence) (*domain.OpsAlertSilence, error) {
+	r.silence = input
+	return input, nil
+}
+
+func (r *silencedRuleRepo) IsAlertSilenced(_ context.Context, ruleID int64, platform string, groupID *int64, region *string, _ time.Time) (bool, error) {
+	return r.silence != nil && r.silence.RuleID == ruleID && r.silence.Platform == platform &&
+		reflect.DeepEqual(r.silence.GroupID, groupID) && reflect.DeepEqual(r.silence.Region, region), nil
+}
+
+func (r *silencedRuleRepo) CreateAlertEvent(_ context.Context, event *domain.OpsAlertEvent) (*domain.OpsAlertEvent, error) {
+	r.fired++
+	return event, nil
+}
+
+func TestOpsAlertEvaluator_SilencedRuleDoesNotFire(t *testing.T) {
+	for name, filters := range map[string]map[string]any{
+		"no filters": nil, "platform": {"platform": domain.PlatformOpenAI}, "group": {"group_id": 11.0}, "region": {"region": "west"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &silencedRuleRepo{filters: filters}
+			ops := &OpsService{opsRepo: repo}
+			evaluate := func() int {
+				repo.fired = 0
+				NewOpsAlertEvaluatorService(ops, repo, nil, nil, nil, nil).evaluateOnce(time.Minute)
+				return repo.fired
+			}
+			require.Equal(t, 1, evaluate())
+			_, err := ops.CreateAlertSilence(context.Background(), &domain.OpsAlertSilence{RuleID: 1, Until: time.Now().Add(time.Hour)})
+			require.NoError(t, err)
+			require.Zero(t, evaluate())
+		})
+	}
+}
+
+func TestOpsService_CreateAlertSilence_RuleScopeTooLong(t *testing.T) {
+	for _, field := range []string{"platform", "region"} {
+		t.Run(field, func(t *testing.T) {
+			silence := func(length int) error {
+				repo := &silencedRuleRepo{filters: map[string]any{field: strings.Repeat("é", length)}}
+				ops := &OpsService{opsRepo: repo}
+				_, err := ops.CreateAlertSilence(context.Background(), &domain.OpsAlertSilence{RuleID: 1, Until: time.Now().Add(time.Hour)})
+				return err
+			}
+			require.NoError(t, silence(64))
+			err := silence(65)
+			require.Equal(t, 400, infraerrors.Code(err))
+			require.Equal(t, "OPS_ALERT_RULE_SCOPE_TOO_LONG", infraerrors.Reason(err))
+		})
+	}
+}
+
+func (r *silencedRuleRepo) GetAlertRuleFilters(context.Context, int64) (map[string]any, error) {
+	return r.filters, nil
 }

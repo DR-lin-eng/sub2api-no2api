@@ -87,7 +87,12 @@ func (s *ContentModerationService) recordOpenAISafety(ctx context.Context, in Op
 		provider = domain.PlatformOpenAI
 	}
 	category := trimRunes(strings.TrimSpace(in.Category), domain.MaxModerationCategoryRunes)
-	if category == "" {
+	invalidPrompt := strings.EqualFold(category, domain.ContentModerationInvalidPromptCategory) ||
+		strings.EqualFold(strings.TrimSpace(in.UpstreamCode), "invalid_prompt") ||
+		strings.EqualFold(strings.TrimSpace(in.UpstreamType), "invalid_prompt")
+	if invalidPrompt {
+		category = domain.ContentModerationInvalidPromptCategory
+	} else if category == "" {
 		category = domain.ContentModerationActionOpenAISafety
 	}
 	log := &domain.ContentModerationLog{
@@ -110,7 +115,9 @@ func (s *ContentModerationService) recordOpenAISafety(ctx context.Context, in Op
 		Error:           trimRunes(redactContentModerationSecrets(formatOpenAISafetyUpstreamDetail(in)), domain.MaxFlaggedModerationExcerptRunes),
 		CreatedAt:       time.Now(),
 	}
-	if _, trusted := runtimeSnapshot.allowlistedUsers[in.UserID]; in.LogOnly || trusted {
+	if invalidPrompt {
+		log.Mode = domain.ContentModerationModeRiskControlLogOnly
+	} else if _, trusted := runtimeSnapshot.allowlistedUsers[in.UserID]; in.LogOnly || trusted {
 		log.Mode = domain.ContentModerationModeCyberLogOnly
 	}
 	if !async {

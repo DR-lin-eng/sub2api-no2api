@@ -1,0 +1,598 @@
+{
+  "schema_version": 1,
+  "project_baseline": "7ca2a52c78d159f3823bdeb5e83bfd429616045f",
+  "upstream_base": "920c2868da79c98f035e1a8868cab4f971726c4c",
+  "upstream_head": "73c6954c498473e98a166d2143d5653dae8458d3",
+  "upstream_commit_count": 42,
+  "upstream_first_parent_count": 20,
+  "upstream_range_diff_sha256": "031e77d7bbf07b6bec17c656baddf67a69d1fdcf0923db037ba76ded41123bcb",
+  "range_diff_args": [
+    "--no-ext-diff",
+    "--no-color",
+    "--abbrev=10"
+  ],
+  "inherited_ledgers": [
+    {
+      "path": "docs/reviews/upstream-sync-20261229/UPSTREAM_PRS.json",
+      "sha256": "daed3f2aade548cae137988be7f98e682767d5382689564e5c8b14fb19e3d43d"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261226/UPSTREAM_PRS.json",
+      "sha256": "8e48cac887e77f6c2471f554c6f1b8abc24c6bb7db4529f7068021ad27e367ff"
+    },
+    {
+      "path": "docs/reviews/upstream-sync-20261221-followup2/UPSTREAM_PRS.json",
+      "sha256": "f98c3ff3e31ea2242fb0d81c61055dad4d2f2b502e4c53b6d22176801fa0653d"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "sha256": "5bc0d5cfa87f43457a8bedb7ce02d3f65cc9b6d127e5e99586000ce13b2ecb57"
+    },
+    {
+      "path": "docs/reviews/upstream-deferred-20261115/UPSTREAM_PRS.json",
+      "sha256": "bff83d0d7a14827b826185391fcf69116338ae9197a680686df7ee3c1fe5dd04"
+    }
+  ],
+  "prerequisite_reopenings": [
+    {
+      "pr": 7308,
+      "required_by": 9851,
+      "merge_sha": "60b9bf75589e71a26f08bbc06ec9e1e64a5ffe7f",
+      "previous_diff_sha256": "2d4b0d1d7f67324633302a97830b6854513a8d104e96f6f4591c7691a1f9268d",
+      "previous_decision": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "scope": "现有目录现在包含指令模板。补旧客户端必需字段，未知家族使用中性提示，复用 Antigravity 出口处理。",
+      "diff_review_closed": true,
+      "scope_complete": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 9573,
+      "required_by": 9840,
+      "merge_sha": "e5222ce3e08c702106df53a6a601194707bebb05",
+      "previous_diff_sha256": "60174b1b1600bacfa3d6204dfcf1383d1d502cc211aa06c24cbac6f33650dd55",
+      "previous_decision": "docs/reviews/upstream-sync-20261221-followup2/UPSTREAM_PRS.json",
+      "scope": "仅收紧持久缓存的准入和污染修复，保留第三方调用者的请求级真实归因。",
+      "diff_review_closed": true,
+      "scope_complete": true,
+      "capability_complete": false
+    },
+    {
+      "pr": 9725,
+      "required_by": 9865,
+      "merge_sha": "cc876da07908923be70ed176f136d100cdfea00c",
+      "previous_diff_sha256": "cdc114c7e7b443b2f095f3dfca5c8d14e25a0a3e4605bf686abf237f1f9a0b56",
+      "previous_decision": "docs/reviews/upstream-sync-20261226/UPSTREAM_PRS.json",
+      "scope": "仅调整 invalid_prompt 启发式识别、存证、计次和通知。其余明确拒绝复用原策略。",
+      "diff_review_closed": true,
+      "scope_complete": true,
+      "capability_complete": true
+    },
+    {
+      "pr": 5925,
+      "required_by": 9869,
+      "merge_sha": "4033387fd49b15b676d2e5c9fd3833f156050f57",
+      "previous_diff_sha256": "6443efd49cfd19a94525a33b8f25d7cd5bd7679091782d10e01f760d2ffe767d",
+      "previous_decision": "docs/reviews/upstream-deferred-reopen-20261201/UPSTREAM_PRS.json",
+      "scope": "仅补本次渠道错误分类依赖的 Grok HTTP 语音、资源归属和计费。Realtime 及历史重试期限不属于本次补丁。",
+      "diff_review_closed": true,
+      "scope_complete": true,
+      "capability_complete": false
+    }
+  ],
+  "counts": {
+    "retained-policy": 2,
+    "adapted-reused": 14,
+    "adapted-optimized": 4
+  },
+  "entries": [
+    {
+      "pr": null,
+      "merge_sha": "bc026cca91877a4a5d252628797b412952cbc54d",
+      "title": "chore: update sponsors",
+      "diff_sha256": "46e844dc0aac40f8e2403dd23a381fc3b850e388157c20c118fd7ba8ca4b2ad4",
+      "files": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md",
+        "assets/partners/logos/kfchost-dark.svg",
+        "assets/partners/logos/kfchost.svg"
+      ],
+      "status": "retained-policy",
+      "current_owners": [
+        "README.md",
+        "README_CN.md",
+        "README_JA.md"
+      ],
+      "decision": "保留本项目三语首页的赞助规则。",
+      "evidence": "首父文件清单和净差异",
+      "reopen_when": "同一提交带入运行逻辑或本项目发布、首页策略改变。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "runtime_capability": "not-applicable"
+    },
+    {
+      "pr": 9865,
+      "merge_sha": "07309401b38b37b62a89d184bf4b4094eb3efc71",
+      "title": "Merge pull request #9865 from Wei-Shaw/fix/risk-control-invalid-prompt-log-only-9862",
+      "diff_sha256": "53c0d01636578d61febfb1f47fc67987c087c84526490a6d750c33786be47ca9",
+      "files": [
+        "backend/internal/handler/gateway_claude_safeguard_test.go",
+        "backend/internal/repository/content_moderation_repo.go",
+        "backend/internal/repository/content_moderation_repo_test.go",
+        "backend/internal/service/claude_safeguard_audit_test.go",
+        "backend/internal/service/content_moderation.go",
+        "backend/internal/service/content_moderation_openai_safety.go",
+        "backend/internal/service/content_moderation_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/protocol/openai_safety.go",
+        "backend/internal/application/content/content_moderation_openai_safety.go",
+        "backend/internal/infrastructure/repository/content_moderation_repo.go"
+      ],
+      "decision": "普通格式错误无标记。仅明确安全措辞且无参数错误的 invalid_prompt 进入 risk_control_log_only，历史同类别排除计次，沿用异步队列和原拒绝计费。",
+      "evidence": "TestDetectOpenAIUpstreamSafetyRefusal_OrdinaryModels / TestInvalidPromptIsOnlyEvidence / TestGatewaySafeguardAuditAndPartialUsage",
+      "reopen_when": "新增错误信封、策略措辞或历史记录再次参与处罚。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9865"
+    },
+    {
+      "pr": 9830,
+      "merge_sha": "9f8546c35888b97f3c65f329ade98b0d7ede65ae",
+      "title": "Merge pull request #9830 from Anankke/fix/antigravity-tool-result-error",
+      "diff_sha256": "243a394ca96bad9a565ebfb12af70b12fe21330a392308940c9ec83a41a41df7",
+      "files": [
+        "backend/internal/pkg/antigravity/request_transformer.go",
+        "backend/internal/pkg/antigravity/request_transformer_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/shared/antigravity/request_transformer.go"
+      ],
+      "decision": "仅 Gemini 目标的失败工具结果使用 error，Claude 保留 result，继续单次解析并保留多媒体与并发调用顺序。",
+      "evidence": "TestFailedToolResultIsSentAsFunctionResponseError",
+      "reopen_when": "目标协议的错误字段或媒体格式变化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9830"
+    },
+    {
+      "pr": 9857,
+      "merge_sha": "25fe3bdc81dd98a9be594d2a05f5febd37373bc0",
+      "title": "Merge pull request #9857 from lane-cv/feat/antigravity-helium",
+      "diff_sha256": "ba11a37bf4a907352ea7898f0e573170b4f1e9b17f10155b2417dfbfe4e02c5f",
+      "files": [
+        "backend/internal/service/upstream_response_model.go",
+        "backend/internal/service/upstream_response_model_test.go",
+        "frontend/src/components/admin/usage/UsageTable.vue",
+        "frontend/src/components/admin/usage/__tests__/UsageTable.spec.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/upstream_response_model.go",
+        "frontend/src/features/admin-usage/presentation/widgets/UsageTable.vue"
+      ],
+      "decision": "仅将 Helium 档位到两个基础标识视作同族。新旧用量展示一致，原始请求、实际发送、响应和计价标识不变。",
+      "evidence": "TestHeliumAuditAliasesAreDirectional / UsageTable.spec.ts",
+      "reopen_when": "观察到新基础别名或相异档位被判定相同。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9857"
+    },
+    {
+      "pr": 9851,
+      "merge_sha": "72ccf6c063061f27a012dfee95dba3b66b5c287b",
+      "title": "Merge pull request #9851 from Quan-030/Quan/fix/codex-catalog-261230",
+      "diff_sha256": "6633cab83e73872974eee0ff4f9e4103e6fbed6b19b688883c8703c752cd88bd",
+      "files": [
+        "backend/internal/service/openai_codex_models_service.go",
+        "backend/internal/service/openai_codex_models_service_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_codex_models_metadata.go",
+        "backend/internal/application/gateway/openai_codex_models_fallback.go",
+        "backend/internal/application/gateway/openai_codex_models_mapping.go",
+        "backend/internal/application/gateway/openai_codex_models_service.go"
+      ],
+      "decision": "本地生成及标准列表转换后的客户端投影提供 base_instructions，优先上游明确值和实际模板。缺省使用内置模型指令或中性模板，原生透传清单保持原约定。",
+      "evidence": "TestGeneratedCodexCatalogBaseInstructions / TestLargeGeneratedCodexCatalogStaysBounded / TestFetchCodexModelsManifestAPIKeyConvertsStandardOpenAIModelList",
+      "reopen_when": "条件请求、别名、模板或客户端目录必需字段变化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9851"
+    },
+    {
+      "pr": 9849,
+      "merge_sha": "2969f738e7b3998218ebe2d602dc28ae2a4fd9d4",
+      "title": "Merge pull request #9849 from Quan-030/Quan/fix/alert-severity-261230",
+      "diff_sha256": "2c19d719be53f77cfc411f4341e5ee93f4303a17ee49974deaf93eab124e2ff8",
+      "files": [
+        "frontend/src/views/admin/ops/components/OpsAlertEventsCard.vue",
+        "frontend/src/views/admin/ops/components/OpsEmailNotificationCard.vue",
+        "frontend/src/views/admin/ops/components/OpsSettingsDialog.vue",
+        "frontend/src/views/admin/ops/utils/__tests__/emailSeverity.spec.ts",
+        "frontend/src/views/admin/ops/utils/emailSeverity.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "frontend/src/features/admin-ops/presentation/emailSeverity.ts",
+        "frontend/src/features/admin-ops/presentation/widgets/OpsAlertEventsCard.vue",
+        "frontend/src/features/admin-ops/presentation/widgets/OpsSettingsDialog.vue",
+        "frontend/src/features/admin-ops/presentation/widgets/OpsEmailNotificationCard.vue"
+      ],
+      "decision": "事件和两个邮件设置入口共用本地化标签，展示 P0、P1、P2/P3，保存值与路由契约保持不变。",
+      "evidence": "emailSeverity.spec.ts / admin-ops",
+      "reopen_when": "邮件等级与事件优先级对应关系改变。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9849"
+    },
+    {
+      "pr": 9798,
+      "merge_sha": "7c1cddac7653aaf18578fd38fbfa09df8f355b66",
+      "title": "Merge pull request #9798 from ali-upgrade/fix/admin-usage-export-cancel",
+      "diff_sha256": "b737e9d2abba9b00df2683f8ca849cd407da050c0a3e8b242d6d59261b8788a9",
+      "files": [
+        "frontend/src/views/admin/UsageView.vue",
+        "frontend/src/views/admin/__tests__/UsageView.spec.ts"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "frontend/src/features/admin-usage/presentation/pages/UsagePage.vue"
+      ],
+      "decision": "复用精确分页和懒加载。每轮重置导出进度，取消时不下载、不报告失败，真实失败仍提示。",
+      "evidence": "UsagePage.spec.ts",
+      "reopen_when": "异步导出、分页或卸载后仍下载和报错。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9798"
+    },
+    {
+      "pr": 9853,
+      "merge_sha": "7c1f983bd644a691a04ed66c2b84ce16d0b9ea09",
+      "title": "Merge pull request #9853 from Quan-030/Quan/fix/sub2api-log-levels-261230",
+      "diff_sha256": "c5ced11740f113a2058a90a09d2fdb7c71a8798d5784d5fe66215d340f70965f",
+      "files": [
+        "backend/internal/handler/security_audit_helper.go",
+        "backend/internal/handler/security_audit_helper_test.go",
+        "backend/internal/service/deferred_service.go",
+        "backend/internal/service/openai_token_provider.go",
+        "backend/internal/service/request_log_levels_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/transport/http/handler/security_audit_helper.go",
+        "backend/internal/application/upstream/openai/openai_token_provider.go",
+        "backend/internal/application/background/deferred_service.go"
+      ],
+      "decision": "成功审核和上下文取消降至 Debug，取消成功批量写回日志。非放行审核、真实错误和失败回填保留。",
+      "evidence": "TestRunSecurityAuditLogsWebSocketChecksAndCacheHits / TestSecurityAuditNonAllowLogsAtInfo / upstream/openai / background",
+      "reopen_when": "非放行审核或真实缓存故障被静默，或者正常请求恢复高频日志。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9853"
+    },
+    {
+      "pr": 9852,
+      "merge_sha": "2668da8972941c2a7df5d1831a9c7396889f674d",
+      "title": "Merge pull request #9852 from Quan-030/Quan/fix/monitor-restart-261230",
+      "diff_sha256": "70f0beafb222c9f5c939d146d10d869cf778c2e8d9d88123558c44042c019eef",
+      "files": [
+        "backend/internal/service/channel_monitor_runner.go",
+        "backend/internal/service/channel_monitor_runner_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/channelmonitor/channel_monitor_runner.go"
+      ],
+      "decision": "启动读取失败只启动一个可取消重试循环，5 秒起退避到 1 分钟，成功停止。加载期间的更新和删除优先，复用任务池和集群协调。",
+      "evidence": "TestStart_RetryPreservesConcurrentChanges / TestStart_StopCancelsRetry / race",
+      "reopen_when": "重启漏任务、删除后复活、停机或同监控并发执行回归。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9852"
+    },
+    {
+      "pr": 9818,
+      "merge_sha": "1a1599a8c7bfaa0d98832093a48dc657e9d2ea58",
+      "title": "Merge pull request #9818 from Anankke/fix/openai-ws-idle-context",
+      "diff_sha256": "7ffcb4654cb3ba1ac29202be5ba597450600487f130ebcb794acec814cf5b74b",
+      "files": [
+        "backend/internal/service/openai_ws_client.go",
+        "backend/internal/service/openai_ws_client_write_context_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/openaiws/openai_ws_client.go"
+      ],
+      "decision": "连接写入时透传请求上下文，返回后解除引用。JSON 与二进制帧共用释放方法，连接仍可复用。",
+      "evidence": "TestOpenAIWSConnPool_IdleConnReleasesLastRequestContext / race",
+      "reopen_when": "WebSocket 库改变写入保留行为、取消失效或连接不能复用。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9818"
+    },
+    {
+      "pr": 9856,
+      "merge_sha": "9b5743b280ac33d940f730a38308cc12261465cc",
+      "title": "Merge pull request #9856 from Richyyyyyyyyy/fix/chat-refusal-snapshots",
+      "diff_sha256": "3efb7dbd9a1d14e9fa7694c49afe277bde26901811858855a41c693410953b62",
+      "files": [
+        "backend/internal/pkg/apicompat/responses_to_chatcompletions.go",
+        "backend/internal/pkg/apicompat/responses_to_chatcompletions_refusal_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/shared/apicompat/responses_to_chatcompletions.go"
+      ],
+      "decision": "Chat 的 refusal 支持 delta、done、part、item 和终态快照。只追加未发送的后缀，避免冲突覆盖、重复终态和重复用量。",
+      "evidence": "TestResponsesEventToChatChunks_RefusalSnapshots / TestResponsesEventToChatChunks_TerminalRefusalAfterText",
+      "reopen_when": "多内容块、压缩索引或终态拒答重复、丢失。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9856"
+    },
+    {
+      "pr": 9854,
+      "merge_sha": "df01891fe25c9592b902ca372667858b5b3cd8f9",
+      "title": "Merge pull request #9854 from Richyyyyyyyyy/fix/messages-bad-request-code",
+      "diff_sha256": "1d0aee4526dbe490b6a5b7bcbee3bbd9537e90eb44452b0784314a291ed10181",
+      "files": [
+        "backend/internal/service/openai_gateway_messages.go",
+        "backend/internal/service/openai_gateway_upstream_errors.go",
+        "backend/internal/service/openai_upstream_client_error_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_upstream_errors.go",
+        "backend/internal/application/gateway/openai_gateway_messages.go"
+      ],
+      "decision": "Messages 未提交的普通 HTTP 400 可保留结构化已知 code；自定义规则、安全拦截和已提交 SSE 沿用原有优先级。",
+      "evidence": "TestHandleAnthropicErrorResponse_PublicBadRequestCode / CodeScope / BadRequestRuleStillWins",
+      "reopen_when": "客户端错误白名单、转发规则或流内错误格式变化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9854"
+    },
+    {
+      "pr": 9845,
+      "merge_sha": "47138a8d5764aa43a00a644a5bf9592307aae777",
+      "title": "Merge pull request #9845 from Anankke/fix/ops-alert-silences",
+      "diff_sha256": "ceebe9e6559fd8d48c599981bd6ec2d2b11219e851bd9d1821281b04fd3b9cf7",
+      "files": [
+        "backend/internal/repository/ops_alert_silences_integration_test.go",
+        "backend/internal/repository/ops_repo_alerts.go",
+        "backend/internal/service/ops_alert_evaluator_service.go",
+        "backend/internal/service/ops_alert_evaluator_service_test.go",
+        "backend/internal/service/ops_alerts.go",
+        "backend/migrations/255_recreate_ops_alert_silences.sql"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/application/ops/ops_alerts.go",
+        "backend/internal/application/ops/ops_alert_evaluator_service.go",
+        "backend/internal/infrastructure/repository/ops_repo_alerts.go",
+        "backend/migrations/394_recreate_ops_alert_silences.sql"
+      ],
+      "decision": "前向迁移 394 恢复静默表和索引，按规则主键读取 filters，支持全局、平台、组和区域，校验 64 字符边界。",
+      "evidence": "TestOpsAlertSilences / TestOpsAlertEvaluator_SilencedRuleDoesNotFire / TestOpsService_CreateAlertSilence_RuleScopeTooLong",
+      "reopen_when": "规则维度、数据表、过期或旧节点兼容行为变化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9845"
+    },
+    {
+      "pr": 9793,
+      "merge_sha": "f6b606363887d4f0a1516eeb4e082a127084a726",
+      "title": "Merge pull request #9793 from wucm667/fix/issue-9790-gemini-inline-file-image-dedup",
+      "diff_sha256": "60d14c5c4a32c51301228e7af5d19b73f590c3003cac7103ae1b69d2f6c66d29",
+      "files": [
+        "backend/internal/service/gemini_image_output_accounting.go",
+        "backend/internal/service/gemini_image_output_accounting_test.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/application/upstream/gemini/gemini_image_output_accounting.go",
+        "backend/internal/application/upstream/gemini/gemini_interaction_images.go"
+      ],
+      "decision": "按候选和 MIME 取内联与 URI 数量较大者，再合并 SVG 和栅格预览。复用只读 JSON、单遍 part 和累计 SSE 最大值，固定数组替代动态映射。",
+      "evidence": "TestCountGeminiImageOutputs / TestObserveGeminiImageOutputsUsesLargestPayload / BenchmarkGeminiCandidateImages",
+      "reopen_when": "供应商开始用同一 MIME 混传不同图片、增加 MIME 或改变分帧契约。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9793"
+    },
+    {
+      "pr": 9847,
+      "merge_sha": "e33821a5226a4a090db4d4c3a4f6dd46a4b61894",
+      "title": "Merge pull request #9847 from wucm667/fix/issue-9846-chat-completions-responses-lite",
+      "diff_sha256": "2fef66428749cd583140e12044e2754128cba2345433d1ae05f210342e1c7722",
+      "files": [
+        "backend/internal/service/openai_gateway_chat_completions.go",
+        "backend/internal/service/openai_responses_lite_tools_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/gateway/openai_gateway_chat_completions.go",
+        "backend/internal/application/gateway/openai_gateway_forward_prepare.go",
+        "backend/internal/application/gateway/openai_responses_lite_tools.go"
+      ],
+      "decision": "Chat 转 Responses 复用 Lite 校验、命名空间和账户差异。保留 GPT-5.5 映射的最终请求头规则，已写保活时发 SSE 错误。",
+      "evidence": "TestOpenAIGatewayServiceForwardAsChatCompletions_* / TestNormalizeOpenAIResponsesLite*",
+      "reopen_when": "Lite 头、工具载体、推理上下文或并行调用规则变化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9847"
+    },
+    {
+      "pr": 9840,
+      "merge_sha": "e2d56986df2bf31e2bfd73f78b8e9fe0abb552b3",
+      "title": "Merge pull request #9840 from Anankke/fix/claude-fingerprint-clients",
+      "diff_sha256": "47a42d0baeeb03295c7d391b1c234d75d8e273b084a9e3496eb07079e9ffb09a",
+      "files": [
+        "backend/internal/service/identity_service.go",
+        "backend/internal/service/identity_service_other_clients_test.go",
+        "backend/internal/service/identity_service_user_agent_validation_test.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/application/clientidentity/identity_service.go",
+        "backend/internal/application/gateway/gateway_upstream_request.go",
+        "backend/internal/application/gateway/gateway_count_tokens.go"
+      ],
+      "decision": "仅接受合法 Claude CLI 和兼容 SDK 语言参与跨请求缓存。旧污染缓存以副本修复并保留 ClientID，第三方请求继续保留来源。",
+      "evidence": "TestOtherClientHeadersNeverPersistAcrossClients / TestThirdPartyClientIsNotAnAccountFingerprint / TestGetOrCreateFingerprint*",
+      "reopen_when": "其它 SDK 能覆盖共享身份或来源归因退化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9840"
+    },
+    {
+      "pr": 9824,
+      "merge_sha": "0cc9f5da4aadcc557fd0dad2be1b2b3e73ad12df",
+      "title": "Merge pull request #9824 from Anankke/fix/openai-messages-1m-suffix",
+      "diff_sha256": "d3ab60758686a195d56f50d550b8c3ab4e889752dc79a4840dc965317302be10",
+      "files": [
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_messages_pre_content_failover_test.go",
+        "backend/internal/handler/openai_messages_long_context_model_test.go",
+        "backend/internal/service/gateway_request.go"
+      ],
+      "status": "adapted-reused",
+      "current_owners": [
+        "backend/internal/domain/gateway_request.go",
+        "backend/internal/transport/http/handler/openai_gateway_messages.go",
+        "backend/internal/transport/http/server/middleware/group_model_allowlist.go"
+      ],
+      "decision": "复用既有 [1m] 规范化，处理末尾重复及大小写并同步请求体。OpenAI 分组白名单按规范名检查，组合路由保持原公开名。",
+      "evidence": "TestOpenAIMessagesLongContextAllowlist / 同库 Messages SSE 出站验证",
+      "reopen_when": "公开别名、白名单和实际转发模型再次不一致。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9824"
+    },
+    {
+      "pr": 9868,
+      "merge_sha": "479b4342d1ff73f8d2eb40baddfaae00deb85e87",
+      "title": "Merge pull request #9868 from Wei-Shaw/fix/openai-ws-ingress-scheduler-dial-failover-9850",
+      "diff_sha256": "d61414e82685b20e47f1d2d380848fd13e0b3f66a595f8d79f47624f5492ad36",
+      "files": [
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_gateway_handler_test.go",
+        "backend/internal/service/account.go",
+        "backend/internal/service/account_openai_passthrough_test.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_apikey_health_breaker.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_legacy_scheduler_decision_test.go",
+        "backend/internal/service/openai_ws_forwarder_ingress.go",
+        "backend/internal/service/openai_ws_forwarder_support.go",
+        "backend/internal/service/openai_ws_ingress_dial_failover_test.go",
+        "backend/internal/service/openai_ws_v2_passthrough_adapter.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/domain/account_openai.go",
+        "backend/internal/application/gateway/openai_account_scheduler.go",
+        "backend/internal/application/scheduler/openai_account_scheduler_sticky.go",
+        "backend/internal/application/gateway/openai_gateway_scheduling.go",
+        "backend/internal/application/gateway/openai_ws_ingress_dial.go",
+        "backend/internal/application/gateway/openai_ws_forwarder_ingress_lease.go",
+        "backend/internal/application/gateway/openai_ws_v2_passthrough_adapter.go",
+        "backend/internal/transport/http/handler/openai_gateway_websocket.go",
+        "backend/internal/transport/http/handler/openai_gateway_support.go"
+      ],
+      "decision": "统一显式模式与协议解析，批量与非批量在槽位前排除不兼容账号，保留已有 HTTP 绑定。池和透传仅在可重放的首轮拨号失败换号。沿用 HTTP 桥、工作区拒绝、精确续接和配额处理。",
+      "evidence": "TestWSProbePreservesHTTPBindingBeforeAcquiringSlots / TestWSModeMatchesTransportResolver / TestIngressDial* / BenchmarkSyncWSSelection / WS 端到端测试",
+      "reopen_when": "接入模式、桥回退、错误范围、首轮换号、续接归属或并发释放变化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9868"
+    },
+    {
+      "pr": 9869,
+      "merge_sha": "d3dc15d7bc27ee824dacfbd9cd6a2ce7324de9fa",
+      "title": "Merge pull request #9869 from Wei-Shaw/fix/no-account-channel-restriction-and-model-404-9816",
+      "diff_sha256": "77b9a0f099b8c67f41ee8477fcccb1f8baa4fd2459d7cba4124942aa5f3a023c",
+      "files": [
+        "backend/internal/handler/composite_pool_attempt_policy.go",
+        "backend/internal/handler/composite_pool_attempt_policy_test.go",
+        "backend/internal/handler/gateway_handler.go",
+        "backend/internal/handler/gateway_handler_chat_completions.go",
+        "backend/internal/handler/gateway_handler_responses.go",
+        "backend/internal/handler/gateway_systemone.go",
+        "backend/internal/handler/gateway_web_search.go",
+        "backend/internal/handler/gemini_cached_contents_handler.go",
+        "backend/internal/handler/gemini_interactions_handler.go",
+        "backend/internal/handler/gemini_v1beta_handler.go",
+        "backend/internal/handler/grok_audio.go",
+        "backend/internal/handler/grok_media.go",
+        "backend/internal/handler/no_account_error.go",
+        "backend/internal/handler/no_account_error_test.go",
+        "backend/internal/handler/openai_alpha_search.go",
+        "backend/internal/handler/openai_chat_completions.go",
+        "backend/internal/handler/openai_embeddings.go",
+        "backend/internal/handler/openai_gateway_count_tokens.go",
+        "backend/internal/handler/openai_gateway_handler.go",
+        "backend/internal/handler/openai_images.go",
+        "backend/internal/service/gateway_channel_restriction_load_aware_test.go",
+        "backend/internal/service/gateway_model_availability.go",
+        "backend/internal/service/gateway_model_availability_test.go",
+        "backend/internal/service/gateway_scheduling.go",
+        "backend/internal/service/gateway_service.go",
+        "backend/internal/service/model_availability_diagnosis_cache.go",
+        "backend/internal/service/model_availability_diagnosis_cache_test.go",
+        "backend/internal/service/openai_account_model_transient.go",
+        "backend/internal/service/openai_account_runtime_block_fastpath.go",
+        "backend/internal/service/openai_account_scheduler.go",
+        "backend/internal/service/openai_channel_restriction_test.go",
+        "backend/internal/service/openai_gateway_model_availability.go",
+        "backend/internal/service/openai_gateway_scheduling.go",
+        "backend/internal/service/openai_gateway_service_test.go"
+      ],
+      "status": "adapted-optimized",
+      "current_owners": [
+        "backend/internal/domain/gateway_service.go",
+        "backend/internal/application/gateway/channel_selection_error.go",
+        "backend/internal/application/gateway/gateway_scheduling_load.go",
+        "backend/internal/application/gateway/openai_gateway_scheduling.go",
+        "backend/internal/application/gateway/model_availability_recovery.go",
+        "backend/internal/application/gateway/model_availability_diagnosis_cache.go",
+        "backend/internal/transport/http/handler/no_account_error.go",
+        "backend/internal/transport/http/handler/composite_pool_attempt.go",
+        "backend/internal/transport/http/handler/openai_x_search.go",
+        "backend/internal/transport/http/handler/grok_voice.go",
+        "backend/internal/application/gateway/grok_voice.go",
+        "backend/internal/infrastructure/repository/grok_voice_owners.go",
+        "backend/migrations/395_grok_voice_owners.sql"
+      ],
+      "decision": "用类型化错误区分渠道拒绝和容量，保留错误链。真实限流及冷却读取结构化状态，按实际恢复时间更新。组合池保留上游错误和配额优先级。补齐网页搜索和 HTTP 语音调用点，自定义声音仅暴露当前调用者资源。",
+      "evidence": "TestChannelSelectionPersistentEligibility / TestAvailability* / TestCompositeSelection* / TestChannelRestriction* / TestGrok* / 同库升级",
+      "reopen_when": "新协议、持久模型资格、瞬态冷却、组合拒绝优先级、语音资源隔离或计费变化。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "url": "https://github.com/Wei-Shaw/sub2api/pull/9869"
+    },
+    {
+      "pr": null,
+      "merge_sha": "73c6954c498473e98a166d2143d5653dae8458d3",
+      "title": "chore: release v0.2.34",
+      "diff_sha256": "43459cf8ca8307b7375c11cc7cffcc44abfd405e0e40e36dcb4f39e1c666cd00",
+      "files": [
+        "backend/cmd/server/VERSION"
+      ],
+      "status": "retained-policy",
+      "current_owners": [
+        "backend/cmd/server/VERSION"
+      ],
+      "decision": "本项目独立发布，继续使用 0.1.268。",
+      "evidence": "首父文件清单和净差异",
+      "reopen_when": "同一提交带入运行逻辑或本项目发布、首页策略改变。",
+      "diff_review_closed": true,
+      "capability_complete": true,
+      "runtime_capability": "not-applicable"
+    }
+  ]
+}

@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"context"
+
 	appbilling "github.com/DR-lin-eng/sub2api-no2api/internal/application/billing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/routing"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
@@ -20,7 +21,8 @@ func (s *OpenAIGatewayService) CompositePoolAttemptChannelRestriction(ctx contex
 	if s.checkChannelPricingRestriction(ctx, groupID, model) {
 		return true, false
 	}
-	return false, s.NeedsUpstreamChannelRestrictionCheck(ctx, groupID) && s.IsUpstreamModelRestrictedByChannel(ctx, *groupID, account, model, compact)
+	restricted := s.NeedsUpstreamChannelRestrictionCheck(ctx, groupID) && s.IsUpstreamModelRestrictedByChannel(ctx, *groupID, account, model, compact)
+	return restricted, restricted
 }
 func (s *OpenAIGatewayService) checkChannelPricingRestriction(ctx context.Context, groupID *int64, requestedModel string) bool {
 	if routing.CompositePoolActive(ctx) {

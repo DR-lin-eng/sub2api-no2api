@@ -156,7 +156,7 @@ func (h *OpenAIGatewayHandler) Decisions(c *gin.Context) {
 				return
 			}
 			if len(failedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, reqModel, reqModel, domain.PlatformOpenAI)
+				cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, apiKey, reqModel, reqModel, domain.PlatformOpenAI, err)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}

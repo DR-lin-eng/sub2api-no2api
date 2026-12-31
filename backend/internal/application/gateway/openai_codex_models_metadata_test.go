@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -133,4 +134,39 @@ func TestGPT63CodexMetadataProjection(t *testing.T) {
 		require.Equal(t, `["text","image"]`, gjson.GetBytes(body, "models.0.input_modalities").Raw)
 		require.Contains(t, gjson.GetBytes(body, "models.0.model_messages.instructions_template").String(), "You are Codex")
 	})
+}
+
+func TestGeneratedCodexCatalogBaseInstructions(t *testing.T) {
+	body, err := buildLocalCodexModelsManifestBody([]string{"custom-model", "gpt-5.5", "gpt-6.2-astra", "gpt-6.3-astra"}, nil)
+	require.NoError(t, err)
+	models := gjson.GetBytes(body, "models").Array()
+	require.Len(t, models, 4)
+	for _, item := range models {
+		require.NotEmpty(t, item.Get("base_instructions").Str)
+		require.Equal(t, item.Get("model_messages.instructions_template").Str, item.Get("base_instructions").Str)
+	}
+	require.NotContains(t, models[0].Get("base_instructions").Str, "GPT-")
+	require.NotEqual(t, models[0].Get("base_instructions").Str, models[1].Get("base_instructions").Str)
+	for _, tt := range []struct{ fields, want string }{
+		{`"model_messages":{"instructions_template":"provider template","tools":true}`, "provider template"},
+		{`"base_instructions":"explicit","model_messages":{"instructions_template":"new","tools":true}`, "explicit"},
+	} {
+		raw := []byte(`{"models":[{"slug":"gpt-6.2-astra",` + tt.fields + `}]}`)
+		out, err := EnrichCodexModelsManifest(raw, nil)
+		require.NoError(t, err)
+		require.Equal(t, tt.want, gjson.GetBytes(out, "models.0.base_instructions").Str)
+		require.True(t, gjson.GetBytes(out, "models.0.model_messages.tools").Bool())
+	}
+}
+
+func TestLargeGeneratedCodexCatalogStaysBounded(t *testing.T) {
+	ids := make([]string, modelcatalog.MaxModels)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("team-%d/gpt-5.5", i)
+	}
+	data, err := buildLocalCodexModelsManifestBody(ids, nil)
+	require.NoError(t, err)
+	require.Less(t, len(data), modelcatalog.MaxBodyBytes)
+	require.Equal(t, int64(len(ids)), gjson.GetBytes(data, "models.#").Int())
+	require.NotEmpty(t, gjson.GetBytes(data, "models.0.base_instructions").Str)
 }

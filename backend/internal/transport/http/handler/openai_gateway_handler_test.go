@@ -5,21 +5,27 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/openaiws"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/application/ops"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/application/service"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/domain"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/platform/config"
+	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/ctxkey"
 	pkghttputil "github.com/DR-lin-eng/sub2api-no2api/internal/shared/httputil"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/shared/pagination"
 	"github.com/DR-lin-eng/sub2api-no2api/internal/transport/http/server/middleware"
+
 	coderws "github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/assert"
@@ -2979,6 +2985,64 @@ func TestOpenAIWSNativeCompactionPerTurn(t *testing.T) {
 					require.Equal(t, payload == compact, got.logs[turn].NativeCompactionV2, "turn %d", turn+1)
 				}
 			}
+		})
+	}
+}
+
+func TestIsOpenAIWSClientEarlyDisconnect(t *testing.T) {
+	require.True(t, isOpenAIWSClientEarlyDisconnect(coderws.CloseError{Code: coderws.StatusNormalClosure}))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(coderws.CloseError{Code: coderws.StatusGoingAway}))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(coderws.CloseError{Code: coderws.StatusNoStatusRcvd}))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(coderws.CloseError{Code: coderws.StatusAbnormalClosure}))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(io.EOF))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(io.ErrUnexpectedEOF))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(net.ErrClosed))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(syscall.ECONNRESET))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(syscall.EPIPE))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(context.Canceled))
+	require.True(t, isOpenAIWSClientEarlyDisconnect(openaiws.NewOpenAIWSClientCloseError(coderws.StatusGoingAway, "canceled", context.Canceled)))
+
+	require.False(t, isOpenAIWSClientEarlyDisconnect(nil))
+	require.False(t, isOpenAIWSClientEarlyDisconnect(context.DeadlineExceeded))
+	require.False(t, isOpenAIWSClientEarlyDisconnect(openaiws.NewOpenAIWSClientCloseError(coderws.StatusPolicyViolation, "missing first response.create message", context.DeadlineExceeded)))
+	require.False(t, isOpenAIWSClientEarlyDisconnect(coderws.CloseError{Code: coderws.StatusMessageTooBig, Reason: "read limited"}))
+}
+
+func TestCloseOpenAIWSFailoverExhausted_DialFailureStatuses(t *testing.T) {
+
+	t.Run("cloudflare_522_maps_to_service_unavailable_522", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		closeOpenAIWSFailoverExhausted(c, nil, &domain.UpstreamFailoverError{StatusCode: 522})
+		streamErr, ok := ops.GetOpsStreamError(c)
+		require.True(t, ok)
+		require.Equal(t, 522, streamErr.IntendedStatus)
+	})
+
+	t.Run("openai_access_state_account_auth_does_not_return_grok_message", func(t *testing.T) {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		closeOpenAIWSFailoverExhausted(c, nil, &domain.UpstreamFailoverError{
+			StatusCode:       http.StatusForbidden,
+			Stage:            domain.GatewayFailureStageAccountAuth,
+			Reason:           domain.OpenAIUpstreamAccessStateReason,
+			ClientStatusCode: http.StatusBadGateway,
+			ClientMessage:    "Upstream access is temporarily unavailable, please retry later",
+		})
+		streamErr, ok := ops.GetOpsStreamError(c)
+		require.True(t, ok)
+		require.Equal(t, http.StatusBadGateway, streamErr.IntendedStatus)
+		require.Equal(t, "upstream_error", streamErr.ErrType)
+		require.Equal(t, "Upstream access is temporarily unavailable, please retry later", streamErr.Message)
+		require.NotEqual(t, domain.GrokCredentialUnavailableClientMessage, streamErr.Message)
+	})
+
+	for _, code := range []int{http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusUpgradeRequired, http.StatusNotImplemented} {
+		t.Run(fmt.Sprintf("ws_handshake_rejected_%d_maps_to_502", code), func(t *testing.T) {
+			c, _ := gin.CreateTestContext(httptest.NewRecorder())
+			closeOpenAIWSFailoverExhausted(c, nil, &domain.UpstreamFailoverError{StatusCode: code})
+			streamErr, ok := ops.GetOpsStreamError(c)
+			require.True(t, ok)
+			require.Equal(t, http.StatusBadGateway, streamErr.IntendedStatus)
+			require.Equal(t, "upstream websocket handshake rejected", streamErr.Message)
 		})
 	}
 }

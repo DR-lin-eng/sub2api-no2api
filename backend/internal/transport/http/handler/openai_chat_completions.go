@@ -213,7 +213,7 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			requestPlatform,
 		)
 		if err != nil {
-			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+			if poolDenials.terminal(c.Request.Context(), err, lastFailoverErr) {
 				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, func(c *gin.Context, status int, code, message string) {
 					h.handleStreamingAwareError(c, status, code, message, streamStarted)
 				})
@@ -232,8 +232,8 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 				h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later", streamStarted)
 				return
 			}
-			if len(failedAccountIDs) == 0 {
-				cls := classifyOpenAICompatibleNoAccountErrorFromGin(c, h.gatewayService, apiKey, reqModel, reqModel)
+			if len(failedAccountIDs) == 0 || (poolDenials.last.ChannelRestricted && lastFailoverErr == nil) {
+				cls := classifySelectionError(c, poolDenials.context(c.Request.Context()), h.gatewayService, apiKey, reqModel, reqModel, openAICompatibleRequestPlatform(c.Request.Context(), apiKey), err)
 				cls = customizeCompositeNoAccountResponse(c, apiKey, err, cls)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)

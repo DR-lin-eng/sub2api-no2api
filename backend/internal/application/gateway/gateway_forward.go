@@ -1055,6 +1055,9 @@ func (s *GatewayService) isUpstreamModelRestrictedByChannel(ctx context.Context,
 	if s.channelService == nil {
 		return false
 	}
+	if approuting.CompositePoolActive(ctx) {
+		ctx = approuting.WithResolvedTargetPlatform(ctx, account.Platform)
+	}
 	upstreamModel := resolveAccountUpstreamModel(account, requestedModel)
 	if upstreamModel == "" {
 		return false

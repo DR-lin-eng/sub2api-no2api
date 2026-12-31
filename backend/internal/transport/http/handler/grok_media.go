@@ -301,14 +301,14 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint grokupst
 				h.errorResponse(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later")
 				return
 			}
-			if endpoint.IsGenerationRequest() && errors.Is(err, domain.ErrNoAvailableAccounts) &&
+			if endpoint.IsGenerationRequest() && errors.Is(err, domain.ErrNoAvailableAccounts) && !errors.Is(err, domain.ErrChannelModelRestricted) &&
 				(len(failedAccountIDs) == 0 || (mediaEligibilityRejected && lastFailoverErr == nil)) {
 				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				h.errorResponse(c, http.StatusServiceUnavailable, "grok_media_no_eligible_account", "No eligible Grok media accounts")
 				return
 			}
 			if len(failedAccountIDs) == 0 {
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, routingModel, domain.PlatformGrok)
+				cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, apiKey, routingModel, requestModel, domain.PlatformGrok, err)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 				}
@@ -328,7 +328,7 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint grokupst
 				h.errorResponse(c, http.StatusServiceUnavailable, "grok_media_no_eligible_account", "No eligible Grok media accounts")
 				return
 			}
-			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, requestModel, routingModel, domain.PlatformGrok)
+			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, routingModel, requestModel, domain.PlatformGrok)
 			if !cls.ModelNotFound {
 				markOpsRoutingCapacityLimited(c)
 			}

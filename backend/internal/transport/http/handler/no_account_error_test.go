@@ -299,3 +299,42 @@ func TestCompositeNoAccountRuleBoundaries(t *testing.T) {
 	svc.SetLocalCache([]*model.ErrorPassthroughRule{rule})
 	require.Nil(t, svc.MatchRule(domain.PlatformZhipu, 503, []byte("composite_no_available_accounts")))
 }
+
+func TestChannelRestrictionSkipsDiagnosisAndMasksInternalID(t *testing.T) {
+	c := newTestGinContextWithRequest()
+	c.Header("Retry-After", "30")
+	c.Set(opsAccountIDKey, int64(10))
+	fd := &fakeDiagnoser{}
+	err := domain.ChannelModelRestrictedError("private")
+	require.ErrorIs(t, err, domain.ErrNoAvailableAccounts)
+	cls := classifySelectionError(c, c.Request.Context(), fd, &domain.APIKey{GroupID: ptrInt64(1)}, "private", "public", "openai", err)
+	require.Equal(t, 404, cls.Status)
+	require.Equal(t, "model_not_found", cls.ErrType)
+	require.Contains(t, cls.Message, "public")
+	require.NotContains(t, cls.Message, "private")
+	require.Empty(t, fd.calls)
+	require.Empty(t, c.Writer.Header().Get("Retry-After"))
+	require.Equal(t, service.OpsClientBusinessLimitedReasonLocalModelConfiguration, service.OpsClientBusinessLimitedReason(c))
+	require.Zero(t, c.GetInt64(opsAccountIDKey))
+}
+func TestCompositeSelectionPreservesUpstreamAndPolicyPrecedence(t *testing.T) {
+	ctx := routing.WithCompositeCandidatePlatforms(t.Context(), []string{"openai", "grok"})
+	denied := newCompositePoolPlatformDenials()
+	denied.reject(&domain.Account{Platform: "openai"}, compositePoolAttemptPolicyFailure{ChannelRestricted: true})
+	require.False(t, denied.terminal(ctx, domain.ErrNoAvailableAccounts, nil))
+	require.True(t, denied.terminal(ctx, domain.ChannelModelRestrictedError("m"), nil))
+	denied.reject(&domain.Account{Platform: "grok"}, compositePoolAttemptPolicyFailure{ChannelRestricted: true})
+	require.True(t, denied.terminal(ctx, domain.ErrNoAvailableAccounts, nil))
+	require.False(t, denied.terminal(ctx, domain.ErrNoAvailableAccounts, &domain.UpstreamFailoverError{StatusCode: 502}))
+	c := newTestGinContextWithRequest()
+	respondCompositePoolAttemptPolicyFailure(c, denied.last, func(_ *gin.Context, status int, code, message string) {
+		require.Equal(t, 404, status)
+		require.Equal(t, "model_not_found", code)
+	})
+	denied.reject(nil, compositePoolAttemptPolicyFailure{MessagesDispatchForbidden: true})
+	denied.reject(nil, compositePoolAttemptPolicyFailure{ChannelRestricted: true})
+	require.True(t, denied.last.MessagesDispatchForbidden)
+	denied.reject(nil, compositePoolAttemptPolicyFailure{QuotaErr: fmt.Errorf("quota")})
+	denied.reject(nil, compositePoolAttemptPolicyFailure{MessagesDispatchForbidden: true})
+	require.Error(t, denied.last.QuotaErr)
+}

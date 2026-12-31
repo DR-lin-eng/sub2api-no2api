@@ -452,7 +452,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 			requestPlatform,
 		)
 		if err != nil {
-			if poolDenials.last.denied() && len(poolDenials.denied) > 0 {
+			if poolDenials.terminal(c.Request.Context(), err, lastFailoverErr) {
 				respondCompositePoolAttemptPolicyFailure(c, poolDenials.last, func(c *gin.Context, status int, code, message string) {
 					h.handleStreamingAwareError(c, status, code, message, streamStarted)
 				})
@@ -471,11 +471,16 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "Service temporarily unavailable, please retry later", streamStarted)
 				return
 			}
+			if lastFailoverErr == nil && errors.Is(err, domain.ErrChannelModelRestricted) {
+				cls := classifyChannelRestriction(c, reqModel)
+				h.handleStreamingAwareError(c, cls.Status, cls.ErrType, cls.Message, streamStarted)
+				return
+			}
 			if videoRead && lastFailoverErr == nil && videoSkippedIncompatible {
 				h.handleStreamingAwareError(c, http.StatusUnprocessableEntity, "invalid_request_error", openaivideo.ErrUnsupported.Error(), streamStarted)
 				return
 			}
-			if len(failedAccountIDs) == 0 {
+			if len(failedAccountIDs) == 0 || (poolDenials.last.ChannelRestricted && lastFailoverErr == nil) {
 				if clientVideo && errors.Is(err, domain.ErrNoAvailableAccounts) {
 					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "No native OpenAI Responses API key available for client video_read", streamStarted)
 					return
@@ -514,7 +519,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 						return
 					}
 				}
-				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, reqModel, reqModel, requestPlatform)
+				cls := classifySelectionError(c, poolDenials.context(c.Request.Context()), h.gatewayService, apiKey, reqModel, reqModel, requestPlatform, err)
 				cls = customizeCompositeNoAccountResponse(c, apiKey, err, cls)
 				if !cls.ModelNotFound {
 					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)

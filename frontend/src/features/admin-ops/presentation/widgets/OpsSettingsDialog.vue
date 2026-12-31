@@ -20,7 +20,9 @@ import Select from '@/common/widgets/forms/Select.vue'
 import Toggle from '@/common/widgets/forms/Toggle.vue'
 import type { OpsRaspSnapshot, OpsSettingsSnapshot } from '@/features/admin-ops/data/dtos/opsSettingsDtos'
 import OpsRaspStatus from './OpsRaspStatus.vue'
-import type { OpsAlertRuntimeSettings, EmailNotificationConfig, AlertSeverity, OpsAdvancedSettings, OpsMetricThresholds } from '../opsTypeSignals'
+import type { OpsAlertRuntimeSettings, EmailNotificationConfig, OpsAdvancedSettings, OpsMetricThresholds } from '../opsTypeSignals'
+
+import { emailSeverityOptions } from '../emailSeverity'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -118,12 +120,7 @@ const alertRecipientInput = ref('')
 const reportRecipientInput = ref('')
 
 // 严重级别选项
-const severityOptions: Array<{ value: AlertSeverity | ''; label: string }> = [
-  { value: '', label: t('admin.ops.email.minSeverityAll') },
-  { value: 'critical', label: t('common.critical') },
-  { value: 'warning', label: t('common.warning') },
-  { value: 'info', label: t('common.info') }
-]
+const severityOptions = computed(() => emailSeverityOptions(t))
 
 // 验证邮箱
 function isValidEmailAddress(email: string): boolean {

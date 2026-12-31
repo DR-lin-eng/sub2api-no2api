@@ -151,7 +151,7 @@ func ProjectCodexModelsManifestForAccount(manifest *CodexModelsManifest, account
 	// Passthrough keeps the existing manifest metadata and bytes. Its new
 	// projection gate exists solely to remove retired ChatGPT targets.
 	if !account.IsOpenAIPassthroughEnabled() {
-		enriched, err = EnrichCodexModelsManifest(source, account)
+		enriched, err = enrichCodexModelsManifest(source, account, manifest.generatedFromList)
 		if err != nil {
 			return nil, err
 		}

@@ -4,9 +4,11 @@ import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/core/stores/appStore'
 import { updateEmailNotificationConfig } from '@/features/admin-ops/data/datasources/opsSettingsActions'
 import { getEmailNotificationConfig } from '@/features/admin-ops/data/datasources/opsSettingsQueries'
-import type { EmailNotificationConfig, AlertSeverity } from '../opsTypeSignals'
+import type { EmailNotificationConfig } from '../opsTypeSignals'
 import BaseDialog from '@/common/widgets/feedback/BaseDialog.vue'
 import Select from '@/common/widgets/forms/Select.vue'
+
+import { emailSeverityOptions } from '../emailSeverity'
 
 const { t } = useI18n()
 const appStore = useAppStore()
@@ -22,12 +24,12 @@ const reportRecipientInput = ref('')
 const alertRecipientError = ref('')
 const reportRecipientError = ref('')
 
-const severityOptions: Array<{ value: AlertSeverity | ''; label: string }> = [
-  { value: '', label: t('admin.ops.email.minSeverityAll') },
-  { value: 'critical', label: t('common.critical') },
-  { value: 'warning', label: t('common.warning') },
-  { value: 'info', label: t('common.info') }
-]
+const severityOptions = computed(() => emailSeverityOptions(t))
+
+const minSeverityLabel = computed(() => {
+  const value = config.value?.alert.min_severity ?? ''
+  return severityOptions.value.find(option => option.value === value)?.label ?? value
+})
 
 async function loadConfig() {
   loading.value = true
@@ -225,7 +227,7 @@ onMounted(() => {
           <div class="text-xs text-gray-600 dark:text-gray-300">
             {{ t('admin.ops.email.minSeverity') }}:
             <span class="ml-1 font-medium text-gray-900 dark:text-white">{{
-              config.alert.min_severity || t('admin.ops.email.minSeverityAll')
+              minSeverityLabel
             }}</span>
           </div>
           <div class="text-xs text-gray-600 dark:text-gray-300">

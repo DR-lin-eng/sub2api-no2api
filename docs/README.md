@@ -67,6 +67,7 @@
 
 | 文档 | 内容 |
 | --- | --- |
+| [上游主线增量（2026-12-31）](reviews/upstream-sync-20261231/README.md) | 18 个 PR，WS 选号和恢复、渠道诊断、Grok HTTP 语音与搜索、告警静默、镜像图片计数及升级回退 |
 | [上游主线增量（2026-12-29）](reviews/upstream-sync-20261229/README.md) | OpenAI 图片账号测试、透传、目录性能和同库回退 |
 | [上游主线增量（2026-12-27）](reviews/upstream-sync-20261227/README.md) | 21 个 PR 的协议适配、图片结算、组合推理、性能及同库回退 |
 | [GPT-6.3 计费补充](reviews/gpt63-billing-20261212.md) | Astra/Healthcare 官方价、长上下文、缓存写入、Fast 与升级边界 |

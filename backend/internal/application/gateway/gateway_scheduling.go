@@ -45,7 +45,11 @@ func (s *GatewayService) SelectAccountForModelWithExclusions(ctx context.Context
 			return account, nil
 		}
 		if err != nil {
-			lastErr = err
+			// A usable fallback group may be temporarily busy. Only report a
+			// channel denial if every attempted group had that same outcome.
+			if i == 0 || !errors.Is(err, domain.ErrChannelModelRestricted) {
+				lastErr = err
+			}
 			if !errors.Is(err, domain.ErrNoAvailableAccounts) && !errors.Is(err, ErrClaudeCodeOnly) {
 				return nil, err
 			}
@@ -101,7 +105,7 @@ func (s *GatewayService) selectAccountForModelWithExclusionsInGroup(ctx context.
 		slog.Warn("channel pricing restriction blocked request",
 			"group_id", gatewayprotocol.DerefGroupID(groupID),
 			"model", requestedModel)
-		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", domain.ErrNoAvailableAccounts, requestedModel)
+		return nil, domain.ChannelModelRestrictedError(requestedModel)
 	}
 
 	// anthropic/gemini 分组支持混合调度（包含启用了 mixed_scheduling 的 antigravity 账户）
@@ -180,7 +184,11 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			return selection, nil
 		}
 		if err != nil {
-			lastErr = err
+			// A usable fallback group may be temporarily busy. Only report a
+			// channel denial if every attempted group had that same outcome.
+			if i == 0 || !errors.Is(err, domain.ErrChannelModelRestricted) {
+				lastErr = err
+			}
 			if !errors.Is(err, domain.ErrNoAvailableAccounts) && !errors.Is(err, ErrClaudeCodeOnly) {
 				return nil, err
 			}

@@ -4000,3 +4000,93 @@ func (s *openAISnapshotCacheStub) GetAccount(ctx context.Context, accountID int6
 	cloned := *account
 	return &cloned, nil
 }
+
+func TestWSProbePreservesHTTPBindingBeforeAcquiringSlots(t *testing.T) {
+	for _, advanced := range []string{"false", "true"} {
+		for _, batch := range []bool{false, true} {
+			scheduler.ResetOpenAIAdvancedSchedulerSettingCacheForTest()
+			defer scheduler.ResetOpenAIAdvancedSchedulerSettingCacheForTest()
+			cfg := newSchedulerTestOpenAIWSV2Config()
+			cfg.Gateway.Scheduling.LoadBatchEnabled = batch
+			groupID := int64(42)
+			account := domain.Account{ID: 1, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Status: domain.StatusActive, Schedulable: true, Concurrency: 1, GroupIDs: []int64{groupID}}
+			var acquired, released []int64
+			cache := &schedulerTestGatewayCache{sessionBindings: map[string]int64{"openai:probe": 1}}
+			svc := &OpenAIGatewayService{cfg: cfg, accountRepo: schedulerTestOpenAIAccountRepo{accounts: []domain.Account{account}}, cache: cache,
+				rateLimitService:   nilcontract.Normalize[GatewayRateLimitPolicy](newOpenAIAdvancedSchedulerRateLimitService(advanced)),
+				concurrencyService: nilcontract.Normalize[GatewayConcurrency](scheduler.NewConcurrencyService(schedulerTestConcurrencyCache{acquiredIDs: &acquired, releasedIDs: &released}))}
+			selectWS := func() (*scheduler.AccountSelectionResult, error) {
+				selection, _, err := svc.SelectAccountWithScheduler(t.Context(), &groupID, "", "probe", "gpt-5.1", nil, domain.OpenAIUpstreamTransportResponsesWebsocketV2Ingress, false)
+				return selection, err
+			}
+			_, err := selectWS()
+			require.Error(t, err)
+			require.Empty(t, acquired)
+			require.Empty(t, cache.deletedSessions)
+			require.EqualValues(t, 1, cache.sessionBindings["openai:probe"])
+			ws := account
+			ws.ID = 2
+			ws.Extra = map[string]any{"openai_apikey_responses_websockets_v2_mode": "ctx_pool", "openai_apikey_responses_websockets_v2_enabled": false}
+			svc.accountRepo = schedulerTestOpenAIAccountRepo{accounts: []domain.Account{account, ws}}
+			selection, err := selectWS()
+			require.NoError(t, err)
+			require.Equal(t, []int64{2}, acquired)
+			require.NotNil(t, selection.ReleaseFunc)
+			selection.ReleaseFunc()
+			require.Equal(t, acquired, released)
+		}
+	}
+}
+func TestWSModeMatchesTransportResolver(t *testing.T) {
+	cfg := newSchedulerTestOpenAIWSV2Config()
+	cfg.Gateway.OpenAIWS.ModeRouterV2Enabled = true
+	svc := &OpenAIGatewayService{cfg: cfg}
+	for _, mode := range []string{"off", "http_bridge", "shared", "dedicated", "ctx_pool", "passthrough"} {
+		a := &domain.Account{Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Concurrency: 1, Extra: map[string]any{"openai_apikey_responses_websockets_v2_mode": mode, "openai_ws_enabled": true}}
+		require.Equal(t, mode != "off" && mode != "http_bridge", a.IsOpenAIResponsesWebSocketV2Enabled())
+		for _, disabled := range []bool{true, false} {
+			cfg.Gateway.OpenAIWS.ForceHTTP = disabled
+			require.Equal(t, mode == "http_bridge" || (!disabled && mode != "off"), svc.IsOpenAIAccountTransportCompatible(a, domain.OpenAIUpstreamTransportResponsesWebsocketV2Ingress), mode)
+		}
+	}
+	require.True(t, svc.IsOpenAIAccountTransportCompatible(&domain.Account{Platform: domain.PlatformGrok}, domain.OpenAIUpstreamTransportResponsesWebsocketV2Ingress))
+}
+
+func BenchmarkSyncWSSelection(b *testing.B) {
+	for _, batch := range []bool{true, false} {
+		label := "legacy"
+		if batch {
+			label = "batch"
+		}
+		cfg := newSchedulerTestOpenAIWSV2Config()
+		cfg.Gateway.Scheduling.LoadBatchEnabled = batch
+		accounts := make([]domain.Account, 32)
+		for i := range accounts {
+			accounts[i] = domain.Account{ID: int64(i + 1), Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey, Status: domain.StatusActive, Schedulable: true, Concurrency: 1, Priority: i, GroupIDs: []int64{42}}
+		}
+		accounts[31].Extra = map[string]any{"openai_apikey_responses_websockets_v2_enabled": true}
+		svc := &OpenAIGatewayService{cfg: cfg, accountRepo: schedulerTestOpenAIAccountRepo{accounts: accounts}, cache: &schedulerTestGatewayCache{}, concurrencyService: nilcontract.Normalize[GatewayConcurrency](scheduler.NewConcurrencyService(schedulerTestConcurrencyCache{}))}
+		gid := int64(42)
+		for _, transport := range []domain.OpenAIUpstreamTransport{domain.OpenAIUpstreamTransportResponsesWebsocketV2Ingress, domain.OpenAIUpstreamTransportHTTPSSE} {
+			b.Run(label+"/"+string(transport), func(b *testing.B) {
+				b.ReportAllocs()
+				for b.Loop() {
+					sel, _, err := svc.SelectAccountWithScheduler(b.Context(), &gid, "", "", "gpt-5.1", nil, transport, false)
+					if err != nil || sel == nil {
+						b.Fatal(err)
+					}
+					if sel.ReleaseFunc != nil {
+						sel.ReleaseFunc()
+					}
+				}
+			})
+		}
+		b.Run(label+"/diagnosis", func(b *testing.B) {
+			b.ReportAllocs()
+			svc.modelAvailabilityDiagCache.ttl = time.Minute
+			for b.Loop() {
+				svc.DiagnoseModelAvailabilityForPlatform(b.Context(), &gid, "gpt-5.1", domain.PlatformOpenAI)
+			}
+		})
+	}
+}

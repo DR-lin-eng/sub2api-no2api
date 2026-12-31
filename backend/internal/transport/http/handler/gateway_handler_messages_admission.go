@@ -159,7 +159,7 @@ func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesReq
 		return false
 	}
 	if len(fs.FailedAccountIDs) == 0 {
-		cls := classifyNoAccountErrorFromGin(c, h.gatewayService, group.key, req.model, req.model, session.platform)
+		cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, group.key, req.model, req.model, session.platform, err)
 		if !cls.ModelNotFound {
 			markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
 		}
@@ -172,7 +172,7 @@ func (h *GatewayHandler) retryMessagesSelection(c *gin.Context, req *messagesReq
 			fields = append(fields, zap.Bool("fallback_used", group.fallbackUsed))
 		}
 		req.log.Warn("gateway.select_account_no_available", append(fields, zap.Bool("model_not_found", cls.ModelNotFound), zap.Error(err))...)
-		if !cls.ModelNotFound {
+		if !cls.ModelNotFound && cls.Status != http.StatusTooManyRequests {
 			cls.Message = "No available accounts: " + err.Error()
 		}
 		cls = customizeCompositeNoAccountResponse(c, group.key, err, cls)

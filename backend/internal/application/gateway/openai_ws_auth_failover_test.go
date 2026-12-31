@@ -213,3 +213,40 @@ func TestIngressWSDial401SilentlyFallsBackToHTTPBridge(t *testing.T) {
 		})
 	}
 }
+
+func TestIngressDialFailureMatrix(t *testing.T) {
+	for _, passthrough := range []bool{false, true} {
+		for _, status := range []int{0, 400, 401, 403, 404, 405, 426, 429, 501, 502, 503, 522, 529} {
+			for _, first := range []bool{true, false} {
+				svc := &OpenAIGatewayService{cfg: &config.Config{}}
+				c, _ := newOpenAIUpstreamErrorTestContext(t)
+				account := &domain.Account{ID: 3, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey}
+				dial := &openaiws.OpenAIWSDialError{StatusCode: status, ResponseBody: []byte(`{"error":{"message":"test"}}`), ResponseHeaders: http.Header{"Retry-After": {"120"}}, Err: errors.New("dial error")}
+				mapped, _ := svc.handleOpenAIWSIngressDialFailure(t.Context(), c, account, "m", dial, first, passthrough)
+				var fail *domain.UpstreamFailoverError
+				require.Equal(t, first && status != 400, errors.As(mapped, &fail), "status=%d first=%v", status, first)
+				if fail != nil && status != 0 {
+					require.Equal(t, status, fail.StatusCode)
+					require.Equal(t, "120", fail.ResponseHeaders.Get("Retry-After"))
+					if status == 501 {
+						require.False(t, fail.ShouldReportAccountScheduleFailure())
+					}
+					if status == 429 {
+						require.Equal(t, dial.ResponseBody, fail.ResponseBody)
+					}
+				}
+			}
+		}
+	}
+}
+func TestIngressDialCancellationAndLocalQueueNeverSwitch(t *testing.T) {
+	svc := &OpenAIGatewayService{}
+	account := &domain.Account{ID: 11, Platform: domain.PlatformOpenAI, Type: domain.AccountTypeAPIKey}
+	for _, err := range []error{context.DeadlineExceeded, context.Canceled, openaiws.ErrOpenAIWSConnQueueFull, openaiws.ErrOpenAIWSPreferredConnUnavailable, errors.New("prepare headers")} {
+		c, _ := newOpenAIUpstreamErrorTestContext(t)
+		mapped, _ := svc.handleOpenAIWSIngressDialFailure(t.Context(), c, account, "m", err, true, false)
+		var fail *domain.UpstreamFailoverError
+		require.False(t, errors.As(mapped, &fail))
+		require.ErrorIs(t, mapped, err)
+	}
+}

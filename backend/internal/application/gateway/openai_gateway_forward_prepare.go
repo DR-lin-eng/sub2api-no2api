@@ -53,6 +53,11 @@ func normalizeOpenAIForwardLiteRequest(c *gin.Context, account *domain.Account, 
 			param = validationErr.param
 		}
 		ops.InternalSetOpsUpstreamError(c, http.StatusBadRequest, err.Error(), "")
+		ops.MarkResponseCommitted(c)
+		if gatewaySSEStarted(c) {
+			writeGatewayCCError(c, http.StatusBadRequest, "invalid_request_error", err.Error())
+			return body, err
+		}
 		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
 			"type": "invalid_request_error", "message": err.Error(), "param": param,
 		}})

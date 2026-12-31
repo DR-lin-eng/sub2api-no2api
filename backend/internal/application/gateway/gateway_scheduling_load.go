@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"sort"
 
@@ -86,7 +85,7 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 		slog.Warn("channel pricing restriction blocked request",
 			"group_id", gatewayprotocol.DerefGroupID(groupID),
 			"model", requestedModel)
-		return nil, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", domain.ErrNoAvailableAccounts, requestedModel)
+		return nil, domain.ChannelModelRestrictedError(requestedModel)
 	}
 
 	stickyAccountID, stickySource := s.schedulingStickyAccount(ctx, groupID, sessionHash)
@@ -138,7 +137,17 @@ func (s *GatewayService) selectAccountWithLoadAwarenessInGroup(ctx context.Conte
 		return nil, err
 	}
 	if len(accounts) == 0 {
-		return nil, domain.ErrNoAvailableAccounts
+		return nil, s.channelSelectionError(ctx, groupID, requestedModel, platform, useMixed, domain.ErrNoAvailableAccounts)
+	}
+	// Apply the account-specific gate before routed, sticky, load and wait
+	// selection. filterSchedulingAccounts preserves shared scheduler slices.
+	if s.needsUpstreamChannelRestrictionCheck(ctx, groupID) {
+		accounts = filterSchedulingAccounts(accounts, func(acc *domain.Account) bool {
+			return !s.isUpstreamModelRestrictedByChannel(ctx, *groupID, acc, requestedModel)
+		})
+		if len(accounts) == 0 {
+			return nil, s.channelSelectionError(ctx, groupID, requestedModel, platform, useMixed, domain.ErrNoAvailableAccounts)
+		}
 	}
 	if scheduler.GatewayProfitControlGateActive(ctx) {
 		accounts = filterSchedulingAccounts(accounts, func(account *domain.Account) bool {
@@ -484,7 +493,7 @@ func (s *GatewayService) selectByGroupLoad(ctx context.Context, sel *groupLoadSe
 	}
 
 	if len(candidates) == 0 {
-		return nil, domain.ErrNoAvailableAccounts
+		return nil, s.channelSelectionError(ctx, groupID, requestedModel, platform, useMixed, domain.ErrNoAvailableAccounts)
 	}
 
 	loadMap, err := s.concurrencyService.GetAccountsLoadBatch(ctx, accountLoadInputs(candidates))

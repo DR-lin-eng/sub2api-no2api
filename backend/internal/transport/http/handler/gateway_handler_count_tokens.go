@@ -171,7 +171,7 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 				return
 			}
 			errorpolicy.BindErrorPassthroughService(c, h.errorPassthroughService)
-			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, domain.PlatformAnthropic)
+			cls := classifySelectionError(c, c.Request.Context(), h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, domain.PlatformAnthropic, err)
 			cls = customizeCompositeNoAccountResponse(c, apiKey, err, cls)
 			if !cls.ModelNotFound {
 				markOpsRoutingCapacityLimitedIfNoAvailable(c, err)

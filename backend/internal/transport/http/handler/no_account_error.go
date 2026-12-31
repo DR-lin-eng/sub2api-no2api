@@ -129,6 +129,29 @@ func classifyNoAccountErrorFromGin(
 	if c != nil && c.Request != nil {
 		ctx = c.Request.Context()
 	}
+	return classifySelectionError(c, ctx, diag, apiKey, routingModel, displayModel, platform, nil)
+}
+
+func classifyChannelRestriction(c *gin.Context, displayModel string) noAccountErrorClassification {
+	message := "Requested model is not enabled in this channel (channel pricing restriction)"
+	if displayModel = strings.TrimSpace(displayModel); displayModel != "" {
+		message = fmt.Sprintf("Model %q is not enabled in this channel (channel pricing restriction)", displayModel)
+	}
+	ops.MarkOpsClientBusinessLimited(c, ops.OpsClientBusinessLimitedReasonLocalModelConfiguration)
+	clearLocalModelConfigurationUpstreamContext(c)
+	if c != nil && c.Writer != nil && !c.Writer.Written() {
+		c.Writer.Header().Del("Retry-After")
+	}
+	return noAccountErrorClassification{Status: http.StatusNotFound, ErrType: "model_not_found", Message: message, ModelNotFound: true}
+}
+
+func classifySelectionError(c *gin.Context, ctx context.Context, diag gatewaycore.ModelAvailabilityDiagnoser, apiKey *domain.APIKey, routingModel, displayModel, platform string, selectionErr error) noAccountErrorClassification {
+	if errors.Is(selectionErr, domain.ErrChannelModelRestricted) {
+		if strings.TrimSpace(displayModel) == "" {
+			displayModel = routingModel
+		}
+		return classifyChannelRestriction(c, displayModel)
+	}
 	classification := classifyNoAccountError(ctx, diag, apiKey, routingModel, displayModel, platform)
 	if c != nil && !c.Writer.Written() {
 		if wait := time.Until(classification.retryAt); wait > 0 {

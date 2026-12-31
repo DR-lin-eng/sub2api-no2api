@@ -116,3 +116,17 @@ func BenchmarkDiagnosisCacheChurn(b *testing.B) {
 		cache.set(modelAvailabilityDiagnosisCacheKey{groupID: int64(i + modelAvailabilityDiagnosisCacheMaxEntries), model: "m"}, ModelAvailabilityDiagnosis{HasModelSupport: true}, now)
 	}
 }
+
+func modelAvailabilityRecoveryAt(ctx context.Context, accounts []domain.Account, model string, supports func(*domain.Account) bool) *time.Time {
+	var d ModelAvailabilityDiagnosis
+	now := time.Now()
+	for i := range accounts {
+		if supports(&accounts[i]) {
+			d.addCooldown(persistedCooldown(ctx, &accounts[i], model, now))
+			if d.RecoveryRetryAt == nil {
+				return nil
+			}
+		}
+	}
+	return d.RecoveryRetryAt
+}

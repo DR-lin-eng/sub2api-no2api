@@ -59,7 +59,7 @@ func TestIsAcceptableFingerprintUserAgent(t *testing.T) {
 		{name: "official CLI", ua: "claude-cli/2.1.220 (external, cli)", want: true},
 		{name: "official CLI without metadata", ua: "claude-cli/2.1.220", want: true},
 		{name: "next major within skew", ua: "claude-cli/4.0.0 (external, cli)", want: true},
-		{name: "other product", ua: "some-sdk/1.2.3 (node)", want: true},
+		{name: "other product", ua: "some-sdk/1.2.3 (node)", want: false},
 		{name: "local suffix", ua: "claude-cli/999.0.0-local (undefined, cli)", want: false},
 		{name: "development suffix", ua: "claude-cli/2.1.220-dev (external, cli)", want: false},
 		{name: "build suffix", ua: "claude-cli/2.1.220+build1 (external, cli)", want: false},

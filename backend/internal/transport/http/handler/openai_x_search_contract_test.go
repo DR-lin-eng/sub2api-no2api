@@ -86,3 +86,14 @@ func TestNormalizeGrokXSearchMaxResults(t *testing.T) {
 	require.Equal(t, 7, normalizeGrokXSearchMaxResults(7))
 	require.Equal(t, maxGrokXSearchResults, normalizeGrokXSearchMaxResults(21))
 }
+
+func TestStandaloneGrokWebSearch(t *testing.T) {
+	body, err := buildGrokWebSearchResponsesBody("topic", "grok-4.5", 100)
+	require.NoError(t, err)
+	require.Equal(t, "web_search", gjson.GetBytes(body, "tools.0.type").Str)
+	require.Equal(t, "web_search_call.action.sources", gjson.GetBytes(body, "include.0").Str)
+	require.Contains(t, gjson.GetBytes(body, "input").Str, "20 unique")
+	results := extractGrokSearchSources([]byte(`{"output":[{"type":"web_search_call","action":{"sources":[{"url":"https://example.com/","title":"source"}]}}]}`), 1)
+	require.Len(t, results, 1)
+	require.Equal(t, "source", results[0].Title)
+}
